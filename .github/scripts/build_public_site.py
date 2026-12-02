@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Build the offline bilingual Loyalty Radar public site.
+"""Build the offline English-first Loyalty Radar public site.
 
 The only accepted report input is the publication-safe output of
 ``loyalty-radar audit --policy public``:
 
 * committed reports live at ``public-briefs/<ISO-WEEK>/report.json``;
 * ``schema_id`` is exactly ``loyalty-radar-public-report/v1``;
-* event text is present in both ``localized.en`` and ``localized.zh-CN``;
+* event text is present in each declared locale, including ``localized.en``;
 * event evidence uses the allowlisted ``source_refs`` and ``taxonomy`` fields;
 * private audit fields and raw/original source text are rejected.
 
@@ -206,7 +206,7 @@ TEXT = {
         "consumer_impact": "Member impact",
         "programs_label": "Programs / card families",
         "event_count": "{count} events",
-        "catalog_eyebrow": "v0.1.3 · Repository source configuration",
+        "catalog_eyebrow": "v0.2.0 · Repository source configuration",
         "catalog_title": "Public {count}-source catalog",
         "catalog_subtitle": "Configured public forums, feeds, publishers, and news queries used by Loyalty Radar.",
         "catalog_notice": "This catalog is generated from committed real source configuration. It does not claim that a source is currently healthy or that it published news today.",
@@ -297,7 +297,7 @@ TEXT = {
         "consumer_impact": "会员影响",
         "programs_label": "项目 / 卡产品族",
         "event_count": "{count} 个事件",
-        "catalog_eyebrow": "v0.1.3 · 仓库来源配置",
+        "catalog_eyebrow": "v0.2.0 · 仓库来源配置",
         "catalog_title": "公开 {count} 来源目录",
         "catalog_subtitle": "Loyalty Radar 配置的公开论坛、订阅源、媒体与新闻查询。",
         "catalog_notice": "本目录根据仓库中真实提交的来源配置生成，不代表来源当前可访问，也不代表它今天发布了新闻。",
@@ -428,6 +428,7 @@ class PublicReport:
     future_watch_days: int
     collection_health: dict[str, Any]
     events: list[dict[str, Any]]
+    locales: tuple[str, ...] = LOCALES
 
 
 def esc(value: Any) -> str:
@@ -651,7 +652,8 @@ def normalize_source_rows(event: dict[str, Any], event_path: str) -> list[dict[s
 
 
 def normalize_event(
-    event: dict[str, Any], index: int, window_start: dt.datetime, window_end: dt.datetime
+    event: dict[str, Any], index: int, window_start: dt.datetime, window_end: dt.datetime,
+    locales: tuple[str, ...] = LOCALES,
 ) -> dict[str, Any]:
     path = f"report.items[{index}]"
     require_known_keys(event, EVENT_KEYS, path)
@@ -659,10 +661,10 @@ def normalize_event(
     if re.search(r"\s", event_id):
         raise ValueError(f"{path}.event_id must not contain whitespace")
     localized = event.get("localized")
-    if not isinstance(localized, dict) or set(localized) != set(LOCALES):
-        raise ValueError(f"{path}.localized must contain exactly en and zh-CN; locale fallback is forbidden")
+    if not isinstance(localized, dict) or set(localized) != set(locales):
+        raise ValueError(f"{path}.localized must match publication.locales; locale fallback is forbidden")
     clean_localized: dict[str, dict[str, str]] = {}
-    for locale in LOCALES:
+    for locale in locales:
         values = localized.get(locale)
         if not isinstance(values, dict):
             raise ValueError(f"{path}.localized.{locale} must be an object")
@@ -829,8 +831,9 @@ def load_public_report(path: Path, report_id: str) -> PublicReport:
     if future_days != 60:
         raise ValueError(f"{path}: publication.future_watch_days must be 60")
     require_string_list(publication, "source_packs", f"{path.name}.publication", unique=True)
-    if publication.get("locales") != list(LOCALES):
-        raise ValueError(f"{path}: publication.locales must be exactly ['en', 'zh-CN']")
+    locales = require_string_list(publication, "locales", f"{path.name}.publication", unique=True)
+    if "en" not in locales or not set(locales) <= set(LOCALES):
+        raise ValueError(f"{path}: publication.locales must include en and contain only supported locales")
     event_count = publication.get("event_count")
     if isinstance(event_count, bool) or not isinstance(event_count, int) or event_count < 0:
         raise ValueError(f"{path}: publication.event_count must be a non-negative integer")
@@ -841,7 +844,7 @@ def load_public_report(path: Path, report_id: str) -> PublicReport:
         raise ValueError(f"{path}: publication.event_count must match the items array")
     window_end = generated
     window_start = generated - dt.timedelta(hours=hours)
-    events = [normalize_event(row, index, window_start, window_end) for index, row in enumerate(rows) if isinstance(row, dict)]
+    events = [normalize_event(row, index, window_start, window_end, tuple(locales)) for index, row in enumerate(rows) if isinstance(row, dict)]
     if len(events) != len(rows):
         raise ValueError(f"{path}: every item must be an object")
     event_ids = [event["event_id"] for event in events]
@@ -858,6 +861,7 @@ def load_public_report(path: Path, report_id: str) -> PublicReport:
         future_days,
         clean_health,
         events,
+        tuple(locales),
     )
 
 
@@ -911,14 +915,14 @@ def relative_prefix(path: Path, site: Path) -> str:
     return "../" * depth
 
 
-def language_links(prefix: str, current: str, suffix: str = "") -> str:
-    en_href = f"{prefix}en/{suffix}"
-    zh_href = f"{prefix}zh-CN/{suffix}"
+def language_links(prefix: str, current: str, suffix: str = "", locales: tuple[str, ...] = LOCALES) -> str:
+    names = {"en": "English", "zh-CN": "简体中文"}
     return (
         '<nav class="language-switch" aria-label="Language / 语言">'
-        f'<a class="{"current" if current == "en" else ""}" href="{esc(en_href)}" hreflang="en">English</a>'
-        f'<a class="{"current" if current == "zh-CN" else ""}" href="{esc(zh_href)}" hreflang="zh-CN">简体中文</a>'
-        "</nav>"
+        + "".join(
+            f'<a class="{"current" if current == locale else ""}" href="{esc(prefix + locale + "/" + suffix)}" hreflang="{locale}">{names[locale]}</a>'
+            for locale in locales
+        ) + "</nav>"
     )
 
 
@@ -953,7 +957,7 @@ def ctas(locale: str, prefix: str) -> str:
 def empty_report(locale: str, prefix: str) -> str:
     text = TEXT[locale]
     return f"""<main id="content" class="report-page" data-report-state="empty" data-report-contract="{SCHEMA_ID}">
-<section class="report-hero" data-layout-check><div class="hero-copy"><p class="eyebrow">{esc(text['eyebrow'])}</p><h1>{esc(text['title'])}</h1><p class="hero-subtitle" data-critical-text>{esc(text['subtitle'])}</p></div><aside class="edition-mark" aria-label="{esc(text['public_beta'])}"><span>{esc(text['public_beta'])}</span><strong>v0.1.3</strong><small>{esc(text['report_archive_mark'])}</small></aside></section>
+<section class="report-hero" data-layout-check><div class="hero-copy"><p class="eyebrow">{esc(text['eyebrow'])}</p><h1>{esc(text['title'])}</h1><p class="hero-subtitle" data-critical-text>{esc(text['subtitle'])}</p></div><aside class="edition-mark" aria-label="{esc(text['public_beta'])}"><span>{esc(text['public_beta'])}</span><strong>v0.2.0</strong><small>{esc(text['report_archive_mark'])}</small></aside></section>
 <section class="empty-report" data-layout-check><p class="section-number">{esc(text['awaiting_review'])}</p><h2 data-critical-text>{esc(text['empty_title'])}</h2><p>{esc(text['empty_body'])}</p>{ctas(locale, prefix)}</section>
 <section class="archive-section" id="archive" data-layout-check><div class="section-heading"><p class="eyebrow">{esc(text['archive_eyebrow'])}</p><h2>{esc(text['archive'])}</h2></div><p class="archive-empty">{esc(text['archive_empty'])}</p></section>
 </main>"""
@@ -1067,6 +1071,7 @@ def report_filters(report: PublicReport, locale: str) -> str:
 
 def archive(report_rows: list[PublicReport], locale: str, prefix: str, current_id: str = "") -> str:
     text = TEXT[locale]
+    report_rows = [report for report in report_rows if locale in report.locales]
     if not report_rows:
         body = f'<p class="archive-empty">{esc(text["archive_empty"])}</p>'
     else:
@@ -1089,7 +1094,9 @@ def report_body(report: PublicReport, reports: list[PublicReport], locale: str, 
 def report_page(report: PublicReport, reports: list[PublicReport], locale: str, site: Path) -> tuple[Path, str]:
     path = site / locale / "reports" / report.report_id / "index.html"
     prefix = relative_prefix(path, site)
-    language = language_links(prefix, locale, f"reports/{report.report_id}/")
+    if locale not in report.locales:
+        raise ValueError(f"Report {report.report_id} has no {locale} edition")
+    language = language_links(prefix, locale, f"reports/{report.report_id}/", report.locales)
     body = report_body(report, reports, locale, prefix, include_archive=False, archived=True)
     title = f"{report.report_id} · {TEXT[locale]['archive']} · Loyalty Radar"
     return path, page_shell(locale, title, TEXT[locale]["description"], body, prefix, language)
@@ -1099,8 +1106,9 @@ def landing_page(locale: str, reports: list[PublicReport], site: Path, *, root_a
     path = site / "index.html" if root_alias else site / locale / "index.html"
     prefix = relative_prefix(path, site)
     language = language_links(prefix, locale)
-    if reports:
-        body = report_body(reports[0], reports, locale, prefix, include_archive=True)
+    available = [report for report in reports if locale in report.locales]
+    if available:
+        body = report_body(available[0], available, locale, prefix, include_archive=True, archived=available[0] != reports[0])
     else:
         body = empty_report(locale, prefix)
     return path, page_shell(locale, "Loyalty Radar · Public reports", TEXT[locale]["description"], body, prefix, language)
@@ -1110,7 +1118,8 @@ def latest_page(locale: str, reports: list[PublicReport], site: Path) -> tuple[P
     path = site / locale / "latest" / "index.html"
     prefix = relative_prefix(path, site)
     language = language_links(prefix, locale, "latest/")
-    body = report_body(reports[0], reports, locale, prefix, include_archive=False) if reports else empty_report(locale, prefix)
+    available = [report for report in reports if locale in report.locales]
+    body = report_body(available[0], available, locale, prefix, include_archive=False, archived=available[0] != reports[0]) if available else empty_report(locale, prefix)
     return path, page_shell(locale, f"{TEXT[locale]['latest']} · Loyalty Radar", TEXT[locale]["description"], body, prefix, language)
 
 
@@ -1342,7 +1351,7 @@ def render_social_preview(path: Path, source_count: int | None = None) -> None:
 
     document = """<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
 *{box-sizing:border-box}html,body{margin:0;width:1280px;height:640px;overflow:hidden}body{font-family:Arial,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;background:#f3f5f4;color:#18222b;border-top:10px solid #1557a6;display:grid;grid-template-columns:410px 870px;letter-spacing:0}.rail{height:630px;background:#18222b;color:#fff;padding:48px 60px}.radar{width:150px;height:150px;position:relative;margin-bottom:34px}.ring{position:absolute;border:3px solid #7891a3;border-radius:50%;inset:0}.ring.two{inset:24px;border-color:#93a8b6}.ring.three{inset:49px;border-color:#b4c2ca}.beam{position:absolute;width:94px;height:4px;background:#fff;left:75px;top:74px;transform:rotate(-39deg);transform-origin:left center}.dot{position:absolute;width:18px;height:18px;background:#f1b84b;border-radius:50%;right:-1px;top:22px}.center{position:absolute;width:14px;height:14px;background:#fff;border-radius:50%;left:68px;top:68px}.rail h1{font-size:50px;line-height:1.12;margin:0}.version{margin-top:20px;color:#afc0ca;font-size:16px;font-weight:800}.rail hr{border:0;border-top:1px solid #4e5b65;margin:34px 0 20px}.facts{display:grid;gap:8px;font-size:15px;font-weight:800}.content{height:630px;padding:48px 60px}.kicker{color:#1557a6;font-size:18px;font-weight:900}.content h2{font-size:46px;line-height:1.1;margin:17px 0 8px}.deck{font-size:21px;color:#59666f;margin:0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:26px 48px;margin-top:47px}.cell{height:120px;border-top:2px solid #cbd2cf;border-left:8px solid var(--accent);padding:13px 20px}.metric{display:block;font-size:36px;font-weight:900;line-height:1}.caption{display:block;margin-top:15px;color:#59666f;font-size:14px;font-weight:800}.formats{border-top:2px solid #cbd2cf;margin-top:28px;padding-top:20px;font-size:18px;font-weight:900}.mit{float:right;color:#1557a6;font-size:13px;margin-top:6px}
-</style></head><body><aside class="rail"><div class="radar"><div class="ring"></div><div class="ring two"></div><div class="ring three"></div><div class="beam"></div><div class="dot"></div><div class="center"></div></div><h1>LOYALTY<br>RADAR</h1><div class="version">v0.1.3 · PUBLIC BETA</div><hr><div class="facts"><span>SOURCE-BACKED</span><span>BILINGUAL</span><span>NO TELEMETRY</span></div></aside><main class="content"><div class="kicker">PUBLIC LOYALTY INTELLIGENCE / 公开忠诚计划情报</div><h2>Evidence first.</h2><p class="deck">From public signals to a reviewed, traceable brief.</p><section class="grid"><div class="cell" style="--accent:#1557a6"><span class="metric">SOURCE_COUNT</span><span class="caption">SOURCE CATALOG / SOURCE_COUNT 个来源</span></div><div class="cell" style="--accent:#176c57"><span class="metric">14</span><span class="caption">DAY EVIDENCE WINDOW / 14 天窗口</span></div><div class="cell" style="--accent:#b64b40"><span class="metric">01</span><span class="caption">MEMBER RADAR / C 端玩法</span></div><div class="cell" style="--accent:#18222b"><span class="metric">02</span><span class="caption">ECOSYSTEM RADAR / 忠诚计划生态</span></div></section><div class="formats">CODEX PLUGIN · AGENT SKILL · PYTHON CLI <span class="mit">MIT</span></div></main></body></html>""".replace("SOURCE_COUNT", str(source_count))
+</style></head><body><aside class="rail"><div class="radar"><div class="ring"></div><div class="ring two"></div><div class="ring three"></div><div class="beam"></div><div class="dot"></div><div class="center"></div></div><h1>LOYALTY<br>RADAR</h1><div class="version">v0.2.0 · PUBLIC BETA</div><hr><div class="facts"><span>SOURCE-BACKED</span><span>ENGLISH FIRST</span><span>NO TELEMETRY</span></div></aside><main class="content"><div class="kicker">PUBLIC LOYALTY INTELLIGENCE / 公开忠诚计划情报</div><h2>Evidence first.</h2><p class="deck">From public signals to a reviewed, traceable brief.</p><section class="grid"><div class="cell" style="--accent:#1557a6"><span class="metric">SOURCE_COUNT</span><span class="caption">SOURCE CATALOG / SOURCE_COUNT 个来源</span></div><div class="cell" style="--accent:#176c57"><span class="metric">14</span><span class="caption">DAY EVIDENCE WINDOW / 14 天窗口</span></div><div class="cell" style="--accent:#b64b40"><span class="metric">01</span><span class="caption">MEMBER RADAR / C 端玩法</span></div><div class="cell" style="--accent:#18222b"><span class="metric">02</span><span class="caption">ECOSYSTEM RADAR / 忠诚计划生态</span></div></section><div class="formats">CODEX PLUGIN · AGENT SKILL · PYTHON CLI <span class="mit">MIT</span></div></main></body></html>""".replace("SOURCE_COUNT", str(source_count))
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="loyalty-radar-social-") as directory:
         temporary = Path(directory)
@@ -1417,7 +1426,8 @@ def build(site: Path, report_dir: Path, pack_dir: Path) -> tuple[int, int]:
         pages.append(latest_page(locale, reports, site))
         pages.append(catalog_page(locale, packs, sources, site, site / locale / "sources" / "index.html"))
         for report in reports:
-            pages.append(report_page(report, reports, locale, site))
+            if locale in report.locales:
+                pages.append(report_page(report, reports, locale, site))
     # /sources/ remains a direct, useful catalog URL while locale-prefixed routes
     # provide symmetrical navigation for the bilingual site.
     pages.append(catalog_page("en", packs, sources, site, site / "sources" / "index.html"))
@@ -1446,7 +1456,7 @@ def main() -> int:
         print(f"Rendered factual 1280x640 social preview: {args.render_social_preview}")
     report_count, source_count = build(args.site.resolve(), args.reports.resolve(), args.source_packs.resolve())
     state = f"{report_count} approved report(s)" if report_count else "truthful empty report state"
-    print(f"Built bilingual report-first Pages with {state} and {source_count} configured sources.")
+    print(f"Built English-first report Pages with {state} and {source_count} configured sources.")
     return 0
 
 

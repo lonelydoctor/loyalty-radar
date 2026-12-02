@@ -1,0 +1,98 @@
+# Search aliases, not a promise of alliance membership or benefit eligibility.
+# Alliance interests search the alliance itself; add individual carriers for member coverage.
+entities:
+  - id: hyatt
+    name: World of Hyatt
+    type: hotel_program
+    aliases: [Hyatt, World of Hyatt]
+    official_domains: [hyatt.com]
+  - id: marriott
+    name: Marriott Bonvoy
+    type: hotel_program
+    aliases: [Marriott, Marriott Bonvoy, Bonvoy]
+    official_domains: [marriott.com]
+  - id: hilton
+    name: Hilton Honors
+    type: hotel_program
+    aliases: [Hilton, Hilton Honors]
+    official_domains: [hilton.com]
+  - id: ihg
+    name: IHG One Rewards
+    type: hotel_program
+    aliases: [IHG, IHG One Rewards, InterContinental Hotels]
+    official_domains: [ihg.com]
+  - id: accor
+    name: ALL Accor
+    type: hotel_program
+    aliases: [Accor, ALL Accor, Accor Live Limitless]
+    official_domains: [accor.com]
+  - id: gha
+    name: GHA DISCOVERY
+    type: hotel_program
+    aliases: [GHA DISCOVERY, Global Hotel Alliance]
+    official_domains: [ghadiscovery.com]
+  - id: air-canada
+    name: Air Canada Aeroplan
+    type: airline_program
+    aliases: [Air Canada, Aeroplan, Air Canada Aeroplan]
+    official_domains: [aircanada.com]
+  - id: united
+    name: United MileagePlus
+    type: airline_program
+    aliases: [United Airlines, United MileagePlus, MileagePlus, United]
+    official_domains: [united.com]
+  - id: american
+    name: American AAdvantage
+    type: airline_program
+    aliases: [American Airlines, AAdvantage, American AAdvantage]
+    official_domains: [aa.com]
+  - id: delta
+    name: Delta SkyMiles
+    type: airline_program
+    aliases: [Delta Air Lines, Delta SkyMiles, SkyMiles, Delta]
+    official_domains: [delta.com]
+  - id: singapore
+    name: Singapore Airlines KrisFlyer
+    type: airline_program
+    aliases: [Singapore Airlines, KrisFlyer, Singapore Airlines KrisFlyer]
+    official_domains: [singaporeair.com]
+  - id: ana
+    name: ANA Mileage Club
+    type: airline_program
+    aliases: [ANA Mileage Club, All Nippon Airways, ANA]
+    official_domains: [ana.co.jp]
+  - id: british-airways
+    name: British Airways Club
+    type: airline_program
+    aliases: [British Airways, British Airways Club, Executive Club]
+    official_domains: [britishairways.com]
+  - id: qatar
+    name: Qatar Airways Privilege Club
+    type: airline_program
+    aliases: [Qatar Airways, Privilege Club, Qatar Airways Privilege Club]
+    official_domains: [qatarairways.com]
+  - id: flying-blue
+    name: Flying Blue
+    type: airline_program
+    aliases: [Flying Blue, Air France, KLM]
+    official_domains: [flyingblue.com, airfrance.com, klm.com]
+  - id: cathay
+    name: Cathay Pacific Asia Miles
+    type: airline_program
+    aliases: [Cathay Pacific, Asia Miles, Cathay]
+    official_domains: [cathaypacific.com, asiamiles.com]
+  - id: star-alliance
+    name: Star Alliance
+    type: alliance
+    aliases: [Star Alliance]
+    official_domains: [staralliance.com]
+  - id: oneworld
+    name: oneworld
+    type: alliance
+    aliases: [oneworld, one world alliance]
+    official_domains: [oneworld.com]
+  - id: skyteam
+    name: SkyTeam
+    type: alliance
+    aliases: [SkyTeam, sky team alliance]
+    official_domains: [skyteam.com]

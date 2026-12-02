@@ -1,6 +1,8 @@
-# v0.1.2 Growth Operations
+# Growth Operations
 
 This runbook defines the review-first 30-day launch process for Loyalty Radar. It is an operating contract, not a promise of GitHub stars or coverage completeness.
+
+The campaign below retains its historical `v0.1.2` baseline; `v0.2.0` does not reset or fabricate that history. The product now leads with interest-based English research, saved event cards, and local change tracking. Describe these as local research outputs, not live inventory, exhaustive web coverage, or delivered push notifications. The weekly public brief remains a separate reviewed publication.
 
 ## Goals
 
@@ -33,17 +35,17 @@ The Tuesday workflow runs `loyalty-radar run --preset public-weekly` against the
 - `core`, `industry`, `forums-global`, and `forums-cn` Source Packs;
 - a 336-hour evidence window;
 - explicit future dates through the next 60 days;
-- both English and Simplified Chinese visible output.
+- English sources and English output by default; explicit bilingual runs may include translated source material.
 
 The workflow creates a report Pull Request only when the public audit policy passes. It never merges the Pull Request.
 
 ### Hosted Translation
 
-The default `google-public` provider is an unofficial, key-free endpoint and can rate-limit a run. A translation failure must block the bilingual public audit, not publish original-language text as a successful translation.
+Scheduled weekly briefs use English and provider `none`; they do not require a translation API. For an optional Chinese edition, manually dispatch the workflow with `translate_zh=true` and choose `google-public` or `openai-compatible` in `translation_provider`. The default selection is `none`, which is not sufficient for a translated edition. Every requested language must pass; failure cannot be hidden by relabeling original text.
 
-For a hosted OpenAI-compatible translation service, set repository Actions variables `LOYALTY_RADAR_TRANSLATION_PROVIDER=openai-compatible`, `LOYALTY_RADAR_OPENAI_BASE_URL` (HTTPS API base, normally ending in `/v1`), and `LOYALTY_RADAR_TRANSLATION_MODEL`. Store credentials only in the Actions secret `LOYALTY_RADAR_OPENAI_API_KEY`, never in repository files or Issues. Selecting this provider sends the selected public source text to that configured service and can incur its normal usage charges. Local CLI users can use a locally hosted compatible service instead.
+For a hosted OpenAI-compatible service, set repository Actions variables `LOYALTY_RADAR_OPENAI_BASE_URL` (HTTPS API base, normally ending in `/v1`) and `LOYALTY_RADAR_TRANSLATION_MODEL`. Store credentials only in the Actions secret `LOYALTY_RADAR_OPENAI_API_KEY`, never in repository files or Issues. The workflow's explicit provider input selects the service. Selected public text is sent there and may incur usage charges. Local CLI users may use a local compatible service instead. The optional `google-public` endpoint is unofficial and can rate-limit requests.
 
-Run the workflow with `dry_run=true` after configuration. Check translation health and both visible languages before proposing a report. Do not switch endpoints or IP addresses to bypass a provider's rate limit.
+Run with `dry_run=true` after configuration. Check English and every declared translation before proposing a report. English-only runs generate only English outreach drafts; historical or explicitly requested bilingual runs retain Chinese drafts. Do not switch endpoints or IP addresses to bypass a provider's rate limit.
 
 Repository maintainers must enable **Settings > Actions > General > Workflow permissions > Allow GitHub Actions to create and approve pull requests**. This permits the workflow to open a review Pull Request; it does not approve or merge that Pull Request. If the setting is disabled, the workflow keeps the audited branch, opens one deduplicated `launch-blocker` Issue with a manual compare link, and exits unsuccessfully instead of silently losing the review candidate.
 
@@ -52,7 +54,7 @@ Automated gates:
 1. Script-fetch source success is at least 70%.
 2. P0 script-fetch source success is at least 80%.
 3. Every Top 20 event has an HTTP(S) source and a valid publication time.
-4. Target-language completeness is 100%.
+4. English and all additional declared languages are complete.
 5. Post-clustering duplicate rate is at most 10%.
 6. Public files contain no private original payload, article/forum body, personal configuration, absolute path, or mock marker.
 
@@ -67,7 +69,7 @@ Before merging a public-report Pull Request, a maintainer checks the Top 10 even
 - title and rule-generated summary do not overstate the source;
 - event classification and lane are correct;
 - no duplicate event remains;
-- both visible locales are complete;
+- English and all declared additional locales are complete;
 - action and risk labels are conservative;
 - no source body, personal data, absolute path, or private audit field is public.
 
@@ -88,7 +90,7 @@ The merge deploys Pages and may create a GitHub Announcement from the reviewed p
 | Day 0-7 | 10 stars, 3 installs, 1 feedback | Release, Pages, directory submission, one Show HN, bilingual technical launch, forum-permission requests |
 | Day 8-14 | 20 stars, 5 installs, 2 feedback, 1 source | Real clustering case study, selective awesome-list Pull Requests, installation fixes |
 | Day 15-21 | 35 stars, 8 installs, 4 feedback | Local-source contribution campaign and five region-specific good-first Issues |
-| Day 22-30 | 50 stars, 10 installs, 5 feedback, 2 sources | Fourth weekly report, contributor credit, retrospective, and a corrective `v0.1.3` only if needed |
+| Day 22-30 | 50 stars, 10 installs, 5 feedback, 2 sources | Fourth weekly report, contributor credit, retrospective, and a corrective release only if needed |
 
 Decision thresholds:
 

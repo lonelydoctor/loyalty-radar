@@ -143,9 +143,11 @@ def _is_target_language(text: str, locale: str) -> bool:
         return True
     cjk = len(re.findall(r"[\u3400-\u9fff]", text))
     latin = len(re.findall(r"[A-Za-z]", text))
+    if not cjk and not latin:
+        return not any(character.isalpha() for character in text)
     if locale == "zh-CN":
-        return cjk > 0 and cjk >= latin
-    return latin > 0 and latin >= cjk
+        return cjk > 0
+    return latin > 0 and cjk == 0
 
 
 def _load_cache(path: Path) -> dict[str, str]:
@@ -179,13 +181,12 @@ def _validate_rows(values: Any, expected: int) -> list[str]:
 def _valid_translation(value: Any, original: str, target: str, placeholders: set[str]) -> bool:
     if not isinstance(value, str) or not value.strip() or value.strip() in placeholders:
         return False
-    if not re.search(r"[A-Za-z\u3400-\u9fff]", original):
+    if not any(character.isalpha() for character in original):
         return True
     if value.strip().casefold() == original.strip().casefold():
         return False
     # Brand-heavy translations may contain more Latin letters than Chinese characters.
-    pattern = r"[\u3400-\u9fff]" if target == "zh-CN" else r"[A-Za-z]"
-    return bool(re.search(pattern, value))
+    return _is_target_language(value, target)
 
 
 def _retry_delay(exc: Exception, attempt: int) -> float | None:
@@ -347,6 +348,7 @@ def localize_report(
     target = normalize_locale(locale)
     cache_file = cache_path or translation_cache_path()
     cache = _load_cache(cache_file)
+    original_cache = cache.copy()
     catalog = load_catalog(target)
     health = TranslationHealth(provider.name, provider.model, target, cache_path=cache_file.name)
     placeholders = {
@@ -358,7 +360,10 @@ def localize_report(
     for owner, field_name, original in _text_slots(payload):
         localized = owner.setdefault("localized", {}).setdefault(target, {})
         current = localized.get(field_name)
-        if isinstance(current, str) and current.strip() and current.strip() not in placeholders:
+        if (
+            isinstance(current, str) and current.strip()
+            and current.strip() not in placeholders and _is_target_language(current, target)
+        ):
             continue
         if not original:
             localized[field_name] = catalog.get("fallback.empty", "")
@@ -419,6 +424,7 @@ def localize_report(
             progress(batch_index, total_batches)
 
     _postprocess_report_locale(payload, target)
-    _save_cache(cache_file, cache)
+    if cache != original_cache or provider.name != 'none':
+        _save_cache(cache_file, cache)
     payload.setdefault("translation_health", {})[target] = asdict(health)
     return health

@@ -26,7 +26,7 @@ from .config import (
 )
 from .doctor import share_receipt_json
 from .health import check_sources, localized_health_detail
-from .i18n import load_catalog, normalize_locale
+from .i18n import is_english_source, load_catalog, normalize_locale
 from .paths import SOURCE_PACKS_DIR, output_dir, translation_cache_path
 from .public_audit import PublicAuditError, audit_public_report, write_public_report
 from .rendering import RenderedArtifacts, render_locale
@@ -59,7 +59,9 @@ def _locales(values: list[str] | None, settings: dict[str, Any]) -> list[str]:
 
 def _provider(args: argparse.Namespace, settings: dict[str, Any]):
     translation_settings = settings.get("translation", {})
-    name = args.translation_provider or translation_settings.get("provider") or "google-public"
+    # An old config may still name Google. English output never opts into it implicitly.
+    configured = translation_settings.get("provider") if _locales(args.locale, settings) != ["en"] else None
+    name = args.translation_provider or configured or "none"
     model = args.translation_model or translation_settings.get("model") or None
     return create_provider(
         name,
@@ -107,7 +109,7 @@ def command_init(args: argparse.Namespace) -> int:
         held_cards=cards,
         topics=topics,
         source_packs=packs or None,
-        translation_provider=args.translation_provider or "google-public",
+        translation_provider=args.translation_provider or "none",
         force=args.force,
     )
     catalog = load_catalog(normalize_locale(locale))
@@ -140,6 +142,7 @@ def _run_namespace(
         cards=str(cards),
         sources=str(sources_registry),
         reference_date=generated_at,
+        content_locale="en",
     )
 
 
@@ -185,7 +188,7 @@ def _effective_run_args(args: argparse.Namespace) -> argparse.Namespace:
     effective.mode = "weekly"
     effective.focus = "all"
     effective.hours = 336
-    effective.locale = args.locale or ["en", "zh-CN"]
+    effective.locale = args.locale or ["en"]
     effective.source_pack = list(PUBLIC_WEEKLY_SOURCE_PACKS)
     effective.profile = str(resolve_public_weekly_profile())
     effective.cards = str(resolve_public_weekly_cards())
@@ -212,6 +215,9 @@ def _render_and_print(
     translation_delay: float,
     translation_batch_size: int,
 ) -> tuple[Path, list[RenderedArtifacts]]:
+    payload["locales"] = list(locales)
+    # Keep collected evidence available for retrying localization or rendering offline.
+    write_report(payload, target_dir / f"{stem}.json")
     for locale_index, locale in enumerate(locales, start=1):
         print(f"[translate {locale_index}/{len(locales)}] {locale}: preparing", file=sys.stderr)
         health = localize_report(
@@ -251,6 +257,13 @@ def command_run(args: argparse.Namespace) -> int:
     locales = _locales(args.locale, settings)
     pack_ids = args.source_pack or settings.get("source_packs") or ["core", "industry", "forums-global"]
     sources, packs = combine_packs(pack_ids)
+    provider = _provider(args, settings)
+    english_only = locales == ["en"] and provider.name == "none"
+    if english_only:
+        sources = [source for source in sources if is_english_source(source)]
+        unavailable = set(args.source_id or []) - {source["id"] for source in sources}
+        if unavailable:
+            raise ValueError("Source IDs unavailable in English-only scope: " + ", ".join(sorted(unavailable)))
     target_dir = Path(args.output_dir).expanduser()
     target_dir.mkdir(parents=True, exist_ok=True)
     registry = write_combined_registry(sources, target_dir)
@@ -282,7 +295,8 @@ def command_run(args: argparse.Namespace) -> int:
             payload["source_filter"] = list(dict.fromkeys(args.source_id))
         if args.max_sources is not None:
             payload["source_limit"] = args.max_sources
-    provider = _provider(args, settings)
+    if english_only:
+        payload["source_language"] = "en"
     cache = Path(args.translation_cache).expanduser() if args.translation_cache else translation_cache_path()
     _render_and_print(
         payload,
@@ -295,7 +309,7 @@ def command_run(args: argparse.Namespace) -> int:
         translation_delay=args.translation_delay,
         translation_batch_size=args.translation_batch_size,
     )
-    return 0
+    return 2 if any(payload["translation_health"][locale]["failed"] for locale in locales) else 0
 
 
 def command_audit(args: argparse.Namespace) -> int:
@@ -351,7 +365,7 @@ def command_render(args: argparse.Namespace) -> int:
         translation_delay=args.translation_delay,
         translation_batch_size=args.translation_batch_size,
     )
-    return 0
+    return 2 if any(payload["translation_health"][locale]["failed"] for locale in locales) else 0
 
 
 def command_sources_list(args: argparse.Namespace) -> int:
@@ -426,6 +440,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="loyalty-radar", description="Source-backed loyalty intelligence.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
+    from .radar_cli import register
+
+    register(subparsers)
 
     init_parser = subparsers.add_parser("init", help="Create user-owned configuration.")
     init_parser.add_argument("--config-dir")
@@ -450,15 +467,15 @@ def build_parser() -> argparse.ArgumentParser:
             "public-weekly precedence: weekly/all, 336 hours, UTC, the repository neutral "
             "profile, and core/industry/forums-global/forums-cn are fixed. --locale, "
             "--source-id, --max-sources, --per-source-limit, --max-items, --output-dir, "
-            "and --no-image may narrow or redirect artifacts. A one-locale run is not "
-            "eligible for the bilingual public audit. Conflicting broadening or personal "
+            "and --no-image may narrow or redirect artifacts. English is the default; "
+            "translation requires an explicit locale/provider choice. Conflicting broadening or personal "
             "profile options are rejected."
         ),
     )
     run_parser.add_argument(
         "--preset",
         choices=[PUBLIC_WEEKLY_PRESET],
-        help="Use the non-personal bilingual weekly editorial collection policy.",
+        help="Use the non-personal English-first weekly editorial collection policy.",
     )
     run_parser.add_argument("--mode", choices=["daily", "weekly"])
     run_parser.add_argument("--focus", choices=FOCUS_CHOICES)
@@ -466,7 +483,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--locale",
         action="append",
         choices=["en", "zh-CN"],
-        help="Repeat for multiple locales; public-weekly defaults to en and zh-CN.",
+        help="Repeat for multiple locales; public-weekly defaults to en with English sources only.",
     )
     run_parser.add_argument("--hours", type=int)
     run_parser.add_argument("--max-items", type=int, default=40)

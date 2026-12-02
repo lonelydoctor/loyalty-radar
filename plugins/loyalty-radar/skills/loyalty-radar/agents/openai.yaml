@@ -1,4 +1,4 @@
 interface:
   display_name: "Loyalty Radar"
-  short_description: "Find relevant points, miles and hotel offers with source links."
-  default_prompt: "Use Loyalty Radar to review the past two weeks against my stated travel plans and loyalty profile. Show up to three relevant next steps with dated source links, eligibility conditions and uncertainties, plus a short watchlist. Do not treat mentioned dates as verified deadlines or ended offers as actionable. Return the infographic, interactive report and audit JSON in my configured language."
+  short_description: "Follow loyalty interests and track source-linked changes."
+  default_prompt: "Use Loyalty Radar for my stated programs, hotels, airlines or alliances. Create a search plan, use available host tools to search and read original sources, and import English evidence with genuine publication dates. Show relevant new, updated or withdrawn events as local cards with source links and next checks. Do not infer alliance members, verify live inventory, or claim push delivery. Reopen saved results without recollecting when requested."

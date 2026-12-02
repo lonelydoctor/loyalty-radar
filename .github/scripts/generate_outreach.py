@@ -19,6 +19,7 @@ PUBLIC_SCHEMA_ID = "loyalty-radar-public-report/v1"
 ANNOUNCEMENT_MARKER = "loyalty-radar-public-brief"
 REPOSITORY_URL = "https://github.com/lonelydoctor/loyalty-radar"
 LOCALES = ("en", "zh-CN")
+CHINESE_DRAFTS = {"v2ex.md", "flyert.md", "social-zh-CN.md"}
 FORBIDDEN_KEYS = {
     "author",
     "authors",
@@ -70,8 +71,13 @@ def validate_public_report(report: dict[str, Any]) -> None:
     if publication.get("policy") != "public":
         errors.append("publication.policy must be public")
     locales = publication.get("locales")
-    if locales != ["en", "zh-CN"]:
-        errors.append("publication.locales must be exactly en and zh-CN")
+    if (
+        not isinstance(locales, list) or "en" not in locales
+        or any(not isinstance(locale, str) or locale not in LOCALES for locale in locales)
+        or len(set(locales)) != len(locales)
+    ):
+        errors.append("publication.locales must contain unique supported locales including en")
+        locales = ["en"]
     items = report.get("items")
     if not isinstance(items, list):
         errors.append("items must be an array")
@@ -89,10 +95,12 @@ def validate_public_report(report: dict[str, Any]) -> None:
         if not isinstance(localized, dict):
             errors.append(f"items[{index}].localized must be an object")
             localized = {}
-        for locale in LOCALES:
+        if set(localized) != set(locales):
+            errors.append(f"items[{index}].localized must match publication.locales")
+        for locale in locales:
             visible = localized.get(locale)
             if not isinstance(visible, dict) or not all(
-                str(visible.get(field) or "").strip()
+                isinstance(visible.get(field), str) and visible[field].strip()
                 for field in ("title", "summary", "why_it_matters")
             ):
                 errors.append(f"items[{index}].localized.{locale} is incomplete")
@@ -184,6 +192,7 @@ def review_summary(report: dict[str, Any], week: str) -> str:
             f"- Generated: `{publication.get('generated_at')}`",
             f"- Audited: `{publication.get('audited_at')}`",
             f"- Events: {publication.get('event_count', 0)}",
+            f"- Locales: {', '.join(publication['locales'])}",
             f"- Script source OK rate: {float(health.get('script_ok_rate') or 0):.1%}",
             f"- P0 source OK rate: {float(health.get('p0_ok_rate') or 0):.1%}",
             f"- Declared public-cache fallbacks: {int(health.get('fallback_sources') or 0)}",
@@ -198,7 +207,7 @@ def review_summary(report: dict[str, Any], week: str) -> str:
 def build_drafts(report: dict[str, Any], week: str) -> dict[str, str]:
     validate_public_report(report)
     en = top_lines(report, "en")
-    zh = top_lines(report, "zh-CN")
+    zh = top_lines(report, "zh-CN") if "zh-CN" in report["publication"]["locales"] else []
     health_en, health_zh = health_lines(report)
     announcement = "\n".join(
         [
@@ -214,7 +223,7 @@ def build_drafts(report: dict[str, Any], week: str) -> dict[str, str]:
             f"Repository: {REPOSITORY_URL}",
         ]
     )
-    return {
+    drafts = {
         "announcement.md": announcement + "\n",
         "hn.md": "\n".join(
             [
@@ -224,7 +233,7 @@ def build_drafts(report: dict[str, Any], week: str) -> dict[str, str]:
                 "",
                 *en,
                 "",
-                "Loyalty Radar is an open-source Agent Skill and Python CLI with event clustering, source health and bilingual public-policy auditing. It has no product telemetry.",
+                "Loyalty Radar is an open-source Agent Skill and Python CLI for following loyalty interests, reviewing dated sources and tracking changes locally. This weekly brief is a separate, audited English-first publication; translations are optional. It has no product telemetry.",
                 "",
                 REPOSITORY_URL,
                 "",
@@ -285,11 +294,18 @@ def build_drafts(report: dict[str, Any], week: str) -> dict[str, str]:
         ),
         "review-summary.md": review_summary(report, week),
     }
+    if "zh-CN" not in report["publication"]["locales"]:
+        for name in CHINESE_DRAFTS:
+            drafts.pop(name)
+    return drafts
 
 
 def write_drafts(report: dict[str, Any], week: str, directory: Path) -> None:
+    drafts = build_drafts(report, week)
     directory.mkdir(parents=True, exist_ok=True)
-    for name, value in build_drafts(report, week).items():
+    for name in CHINESE_DRAFTS - drafts.keys():
+        (directory / name).unlink(missing_ok=True)
+    for name, value in drafts.items():
         (directory / name).write_text(value, encoding="utf-8")
 
 
@@ -302,7 +318,7 @@ def graphql(token: str, query: str, variables: dict[str, Any]) -> dict[str, Any]
             "Accept": "application/vnd.github+json",
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
-            "User-Agent": "loyalty-radar-outreach/0.1.2",
+            "User-Agent": "loyalty-radar-outreach/0.2.0",
         },
     )
     try:

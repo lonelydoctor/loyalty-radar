@@ -30,7 +30,7 @@
         "future_watch_days": {"type": "integer", "minimum": 0},
         "timezone": {"type": "string"},
         "source_packs": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
-        "locales": {"const": ["en", "zh-CN"]},
+        "locales": {"type": "array", "items": {"enum": ["en", "zh-CN"]}, "contains": {"const": "en"}, "uniqueItems": true},
         "event_count": {"type": "integer", "minimum": 0}
       }
     },
@@ -47,7 +47,7 @@
           "localized": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["en", "zh-CN"],
+            "required": ["en"],
             "properties": {
               "en": {"$ref": "#/$defs/visibleText"},
               "zh-CN": {"$ref": "#/$defs/visibleText"}
@@ -85,6 +85,13 @@
       }
     }
   },
+  "allOf": [
+    {
+      "if": {"properties": {"publication": {"properties": {"locales": {"contains": {"const": "zh-CN"}}}}}},
+      "then": {"properties": {"items": {"items": {"properties": {"localized": {"required": ["zh-CN"]}}}}}},
+      "else": {"properties": {"items": {"items": {"properties": {"localized": {"not": {"required": ["zh-CN"]}}}}}}}
+    }
+  ],
   "$defs": {
     "visibleText": {
       "type": "object",

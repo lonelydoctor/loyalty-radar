@@ -166,6 +166,11 @@ jobs:
           --site docs/site
           --output test-results/screenshots
 
+      - name: Check interest radar cards and saved notification feed
+        run: >-
+          uv run --frozen python .github/scripts/radar_screenshot_smoke.py
+          --output test-results/screenshots/radar
+
       - name: Upload screenshot evidence
         if: always()
         uses: actions/upload-artifact@v7

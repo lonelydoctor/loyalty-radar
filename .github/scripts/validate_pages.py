@@ -135,8 +135,8 @@ def validate_common(path: Path, expected_locale: str, errors: list[str]) -> tupl
     for pattern in PRIVATE_PATTERNS:
         if pattern.search(text):
             errors.append(f"{path}: possible private path or secret")
-    if expected_locale in {"en", "zh-CN"} and not {"en", "zh-CN"}.issubset(audit.hreflangs):
-        errors.append(f"{path}: bilingual hreflang links are required")
+    if expected_locale not in audit.hreflangs:
+        errors.append(f"{path}: the current locale requires a hreflang link")
     return result
 
 
@@ -178,6 +178,8 @@ def validate_catalog_page(path: Path, locale: str, errors: list[str], *, expecte
     if result is None:
         return
     text, audit = result
+    if not {"en", "zh-CN"}.issubset(audit.hreflangs):
+        errors.append(f"{path}: source catalogs require bilingual hreflang links")
     if not audit.source_cards or audit.catalog_count != str(audit.source_cards):
         errors.append(f"{path}: catalog count must match rendered configured sources")
     if any(not value for value in audit.source_ids) or len(set(audit.source_ids)) != audit.source_cards:
@@ -287,7 +289,7 @@ def main() -> int:
         for error in unique:
             print(f"- {error}", file=sys.stderr)
         return 1
-    print("Pages payload is bilingual, report-first, source-config-backed, and free of public JSON, raw source text, test news, private paths, and text truncation.")
+    print("Pages payload is locale-safe, report-first, source-config-backed, and free of public JSON, raw source text, test news, private paths, and text truncation.")
     return 0
 
 

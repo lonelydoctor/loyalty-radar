@@ -14,6 +14,11 @@ from .paths import LOCALES_DIR
 SUPPORTED_LOCALES = ("en", "zh-CN")
 
 
+def is_english_source(source: dict[str, Any]) -> bool:
+    """Use the catalog's declared language, not its region or inferred title language."""
+    return str(source.get("language") or "").lower().replace("_", "-").split("-")[0] == "en"
+
+
 def _flatten(value: dict[str, Any], prefix: str = "") -> dict[str, str]:
     result: dict[str, str] = {}
     for key, child in value.items():

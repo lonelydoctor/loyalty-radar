@@ -58,7 +58,7 @@ def test_report_is_readable_without_js_and_has_accessible_filters(tmp_path, loca
     assert "assets/report.js" in text
     assert "Chase bonus &lt;offer&gt;" in text
     assert "v0.1.2" not in public_site.empty_report(locale, "../")
-    assert "v0.1.3" in public_site.empty_report(locale, "../")
+    assert "v0.2.0" in public_site.empty_report(locale, "../")
 
 
 def test_event_identity_survives_reordering_and_locale(tmp_path):
@@ -134,7 +134,7 @@ def test_social_preview_uses_supplied_source_count(tmp_path, monkeypatch):
     public_site.render_social_preview(tmp_path / "preview.png", source_count=51)
     assert '<span class="metric">51</span>' in captured[0]
     assert "59 个来源" not in captured[0]
-    assert "v0.1.3" in captured[0]
+    assert "v0.2.0" in captured[0]
 
 
 @pytest.mark.parametrize("locale", ["en", "zh-CN"])

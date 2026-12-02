@@ -40,6 +40,17 @@ PAGES = {
 }
 
 
+def page_specs(site: Path) -> dict[str, dict[str, str]]:
+    pages = dict(PAGES)
+    # Exercise each locale's most recent real archive without inventing a translation.
+    for locale in ("en", "zh-CN"):
+        archives = sorted((site / locale / "reports").glob("*/index.html"))
+        if archives:
+            relative = archives[-1].parent.relative_to(site).as_posix()
+            pages[f"{locale}-archive"] = {"path": f"/{relative}/", "locale": locale, "kind": "report"}
+    return pages
+
+
 class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:
         return
@@ -173,14 +184,15 @@ def test_page(
 
     def route_request(route: Route) -> None:
         parsed = urlparse(route.request.url)
-        if parsed.hostname in {"127.0.0.1", "localhost"}:
+        if parsed.hostname in {"127.0.0.1", "localhost"} or (base_url.startswith('file:') and route.request.url.startswith(base_url + '/')):
             route.continue_()
         else:
             blocked_requests.append(route.request.url)
             route.abort()
 
     context.route("**/*", route_request)
-    response = page.goto(f"{base_url}{page_spec['path']}", wait_until="networkidle", timeout=20_000)
+    page_url = f"{base_url}{page_spec['path']}" + ('index.html' if base_url.startswith('file:') else '')
+    response = page.goto(page_url, wait_until="networkidle", timeout=20_000)
     if response is None or response.status >= 400:
         raise AssertionError(f"{page_name}/{viewport_name}: page did not load successfully")
     page.evaluate("async () => { if (document.fonts) await document.fonts.ready; }")
@@ -229,6 +241,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--file-mode", action="store_true", help="Read static files directly when local HTTP is unavailable.")
     args = parser.parse_args()
     site = args.site.resolve()
     output = args.output.resolve()
@@ -238,7 +251,7 @@ def main() -> int:
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    base_url = f"http://127.0.0.1:{server.server_port}"
+    base_url = site.as_uri() if args.file_mode else f"http://127.0.0.1:{server.server_port}"
     results: list[dict[str, Any]] = []
     errors: list[str] = []
     try:
@@ -249,7 +262,7 @@ def main() -> int:
                 launch_args["executable_path"] = chrome_path
             browser = playwright.chromium.launch(**launch_args)
             try:
-                for page_name, page_spec in PAGES.items():
+                for page_name, page_spec in page_specs(site).items():
                     for viewport_name, viewport in VIEWPORTS.items():
                         try:
                             results.append(test_page(browser, base_url, page_name, page_spec, viewport_name, viewport, output))

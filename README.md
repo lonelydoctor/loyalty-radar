@@ -1,288 +1,168 @@
 # Loyalty Radar
 
-[简体中文](README.zh-CN.md) | English
+English | [简体中文](README.zh-CN.md)
 
-> Find the points, miles, hotel offers, and program changes worth your attention. Get a Chinese or English report with sources, dates, and risk labels.
+**Follow your loyalty programs. Find relevant news, offers, and reported pricing errors. See what changed since your last scan.**
 
-**Public beta:** `v0.1.3`. Run it as an Agent Skill or Python CLI; no hosted account is required.
+`v0.2.0` is an English-first Agent Skill and Python CLI. Choose the programs, hotel groups, airlines, or alliances you care about; get source-linked event cards and a local change history. No translation API or hosted account is needed for the interest radar.
 
-[Read a report](https://lonelydoctor.github.io/loyalty-radar/en/) · [Install](#30-second-quick-start) · [Report a problem](https://github.com/lonelydoctor/loyalty-radar/issues/new/choose) · [Latest release](https://github.com/lonelydoctor/loyalty-radar/releases/latest)
+[Quick start](#30-second-quick-start) · [Agent workflow](#use-it-with-an-agent) · [Reviewed weekly archive](https://lonelydoctor.github.io/loyalty-radar/en/) · [Feedback](https://github.com/lonelydoctor/loyalty-radar/issues/new/choose)
 
-![Loyalty Radar public source catalog](docs/assets/overview-en.png)
+![Loyalty Radar](plugins/loyalty-radar/skills/loyalty-radar/scripts/loyalty_radar/radar-icon.png)
 
-The image is a v0.1.2 archive screenshot. Use the [current source catalog](https://lonelydoctor.github.io/loyalty-radar/en/sources/) for the published configuration.
+## What to follow
 
-Loyalty Radar scans public forums, RSS feeds, editorial sources, news indexes, and public datapoints. It groups repeated coverage into one event, ranks the events against a user-controlled profile, and produces a bilingual report with source and collection-health evidence.
+| Your question | Topics to watch |
+| --- | --- |
+| Is there a useful offer for my next stay? | Hotel promotions, points offers, status matches |
+| Is there a better way to book my trip? | Award-space reports, transfer bonuses, fare deals |
+| Did the program change something important? | Award pricing, qualification, partners, lounge access |
+| Is a deal or member report still worth checking? | Suspected mistake fares, outages, refunds, missing points, clawbacks |
 
-It has two reporting lanes:
+Cards keep publication dates, source links, matched interests, a suggested next check, and a `New`, `Updated`, `Withdrawn`, or `Unchanged` state. Repeated scans reuse local SQLite history instead of presenting every article as new. An article disappearing from a feed does **not** mean its offer was withdrawn.
 
-- **Member radar:** promotions, transfer bonuses, statement credits, status matches, award availability, lounges, bugs, clawbacks, and risk datapoints.
-- **Ecosystem radar:** devaluations, partner-contract changes, reimbursement conflicts, benefit-capacity pressure, regulation, loyalty economics, and consumer backlash across the global loyalty industry.
-
-Loyalty Radar does not verify every item against an official program page. It reports what public sources say, labels the evidence quality, and preserves links for review. The [public archive](https://lonelydoctor.github.io/loyalty-radar/en/) contains reviewed snapshots, not a live offer inventory. Check the report date; run a new report for current research.
-
-## Start with your decision
-
-- **Before a trip:** tell the agent your destination, dates, programs, and benefits you actually hold. Ask for relevant hotel and lounge changes, with eligibility still to check.
-- **Before transferring points:** ask for transfer bonuses and risks for your programs. Confirm award availability before making an irreversible transfer.
-- **Weekly review:** ask for three relevant actions, the evidence behind each, and items to watch. Dates mentioned by a source are not automatically offer deadlines.
-
-The agent uses your stated profile to rank results. English-source reporting can be delivered entirely in Simplified Chinese, or as separate Chinese and English files.
+These are observations, not live availability or confirmed eligibility. A reported mistake fare is a lead to investigate, not a promise that a ticket will be issued or honored.
 
 ## 30-second quick start
 
-Choose one installation form. Every option uses the same Skill and Python implementation.
-
-### Agent Skills — one command
-
-The shortest tested installation path for compatible agents is:
-
-```bash
-npx skills add lonelydoctor/loyalty-radar -g
-```
-
-After installation, ask the agent to run a two-week loyalty intelligence report.
-
-### Codex Skill-only Plugin
-
-Install the tagged public Marketplace:
-
-```bash
-codex plugin marketplace add lonelydoctor/loyalty-radar --ref v0.1.3
-codex plugin add loyalty-radar@loyalty-radar
-```
-
-Then ask Codex:
-
-```text
-Run my two-week loyalty intelligence report in English.
-```
-
-For local development, run `codex plugin marketplace add "$PWD"` from this checkout before the same `codex plugin add` command.
-
-### Agent Skills / Claude-compatible Skill — manual installation
-
-The portable Skill lives at:
-
-```text
-plugins/loyalty-radar/skills/loyalty-radar
-```
-
-Copy that directory into the skills directory used by your agent. Common examples:
-
-```bash
-mkdir -p ~/.agents/skills
-cp -R plugins/loyalty-radar/skills/loyalty-radar ~/.agents/skills/loyalty-radar
-```
-
-```bash
-mkdir -p ~/.claude/skills
-cp -R plugins/loyalty-radar/skills/loyalty-radar ~/.claude/skills/loyalty-radar
-```
-
-After publication, agents and installers that accept a direct Skill URL can use:
-
-```text
-https://github.com/lonelydoctor/loyalty-radar/tree/main/plugins/loyalty-radar/skills/loyalty-radar
-```
-
-### Python CLI
-
-Install from a checkout with [uv](https://docs.astral.sh/uv/):
+Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/). From a checkout of this version:
 
 ```bash
 git clone https://github.com/lonelydoctor/loyalty-radar.git
 cd loyalty-radar
 uv tool install .
-loyalty-radar init
-loyalty-radar run --mode daily --locale en
+
+loyalty-radar radar watch \
+  --interest "World of Hyatt" \
+  --interest "Flying Blue" \
+  --interest "Star Alliance"
+
+loyalty-radar radar scan --output-dir ./output/radar
 ```
 
-The package requires Python 3.11 or newer. A published tag can later be installed directly from Git:
+Open the printed **HTML** path. The scan collects a bounded set of Google News RSS results and English publisher RSS feeds, then filters and clusters dated evidence against your interests. It does not automatically read every original page found through search.
+
+Inspect the available names and topics, or narrow your watchlist:
 
 ```bash
-uv tool install "git+https://github.com/lonelydoctor/loyalty-radar.git@v0.1.3"
+loyalty-radar radar catalog
+loyalty-radar radar watch --interest "Hyatt" \
+  --topic promotion --topic status_match --days 14
 ```
 
-## Common commands
+Use 1-8 interests per watchlist and a 1-90-day evidence window. Unrecognized names become custom interests. An alliance interest searches the alliance itself: add individual airlines explicitly for carrier-specific coverage. Membership and benefit eligibility are never inferred from an alliance name.
+
+Keep separate watchlists with `--watchlist ./output/hotels.json` on `watch`, `plan`, and `scan`. Reuse the same watchlist and SQLite state for meaningful comparisons. `--state` overrides the database location; otherwise it lives in the user configuration directory.
+
+## Use it with an agent
+
+Install the portable Skill with a compatible installer:
 
 ```bash
-# One collection pass, two localized report sets
-loyalty-radar run --mode daily --locale zh-CN --locale en
-
-# Weekly presentation over the same default 14-day evidence window
-loyalty-radar run --mode weekly --locale en
-
-# Narrow the member-level radar
-loyalty-radar run --focus credit-card --locale en
-loyalty-radar run --focus hotel --locale zh-CN
-loyalty-radar run --focus bug --locale en
-
-# Inspect and validate source packs
-loyalty-radar sources list
-loyalty-radar sources check
-loyalty-radar sources validate path/to/source-pack.yaml
-
-# Re-render an existing audit JSON without recollecting sources
-loyalty-radar render --input-json path/to/report.json --locale en
-
-# Run the neutral bilingual 14-day public editorial preset
-loyalty-radar run --preset public-weekly --no-image --output-dir path/to/private-output
-
-# Export the allowlisted public projection and a privacy-safe install receipt
-loyalty-radar audit --input-json path/to/private-output/report.json --policy public --output path/to/report-public.json
-loyalty-radar doctor --share
+npx skills add lonelydoctor/loyalty-radar -g
 ```
 
-The default evidence window is the previous 14 days. Explicit future dates mentioned in those items are tracked for the following 60 days.
+Then ask:
 
-## Output contract
+> Follow World of Hyatt and Flying Blue. Search official announcements, traveler communities, and the wider web for promotions, award-space reports, and program changes from the past two weeks. Read the original pages, preserve their real publication dates, and show me what is new or changed.
 
-Each locale receives its own visible artifacts; one shared JSON file keeps the audit trail.
+The packaged [Skill](plugins/loyalty-radar/skills/loyalty-radar/SKILL.md) gives the agent a reproducible workflow:
 
-| Artifact | Purpose | Language behavior |
-| --- | --- | --- |
-| `*.html` | Responsive, filterable full report | Target locale only; includes language links when both locales exist |
-| `*.png` | 2400 x 1800 overview infographic | Target locale only |
-| `*.md` | Portable text report | Target locale only |
-| `*.json` | Structured audit and integration interface | Original text plus `localized[locale]`, source health, and translation health |
+1. `radar plan` creates `official`, `community`, and `web` query lanes for the watchlist.
+2. The host agent uses its available search and reading tools to find and read original publications. The package does not bundle a general web-search API or browser service.
+3. The agent imports English evidence under `loyalty-radar.evidence/v1`, with source URLs and genuine publication dates. Search snippets remain discovery leads.
+4. `radar scan --offline --evidence ...` produces cards and records changes without network collection. Omit `--offline` to combine the import with the bounded automatic scan.
 
-Visible reports never silently fall back to the wrong language. Translation failures use a localized placeholder while the original remains available in JSON.
+```bash
+loyalty-radar radar plan --output ./output/search-plan.json
 
-## Feature matrix
+# evidence.json must contain dated observations from pages actually read.
+loyalty-radar radar scan --offline \
+  --evidence ./output/evidence.json --output-dir ./output/radar
+```
 
-| Capability | Public-beta scope |
+Known official domains help label evidence, but an `official` label does not mean the package independently verified every condition. Regional restrictions, enrollment, deadlines, live prices, and award inventory still need checking on the original source.
+
+## Reopen and compare
+
+```bash
+# Print the paths from the most recent completed scan.
+loyalty-radar radar latest --output-dir ./output/radar
+
+# Use the report path printed above; no new collection or translation occurs.
+loyalty-radar radar render --input /path/to/saved/report.json
+
+# A later scan with the same watchlist/state compares against saved observations.
+loyalty-radar radar scan --output-dir ./output/radar
+```
+
+Each scan saves a separate run directory:
+
+| File | Contents |
 | --- | --- |
-| Evidence collection | Public RSS, HTML forums, blog comments, news-index queries, and explicitly marked browser-assisted sources |
-| Event model | Conservative clustering of repeated evidence into one event |
-| Prioritization | Profile relevance, urgency, value, risk, evidence confidence, future dates, and ecosystem impact |
-| Member radar | Offers, transfer bonuses, credits, status, award space, lounges, bugs, clawbacks, and risk datapoints |
-| Ecosystem radar | Hotel, airline, card, and rental-car structural loyalty signals |
-| Localization | Simplified Chinese (`zh-CN`) and English (`en`) visible reports |
-| Translation providers | `google-public`, `openai-compatible`, and `none` |
-| Rendering | HTML, PNG, Markdown, and schema-versioned JSON; Pillow fallback when Playwright is unavailable |
-| Personalization | User-owned profile, membership, card, region, topic, and source-pack configuration |
-| End-user scheduling and delivery | Not included in v0.1.x; personal reports are started manually by an agent or user |
-| Hosted service and telemetry | Not included |
+| `index.html` | Offline-readable cards with search, topic, and change filters |
+| `report.md` | Portable text cards and source links |
+| `report.json` | Saved `loyalty-radar.radar/v1` report, coverage, and rejected-row details |
+| `changes.json` | This run's new local notification records |
+| `notifications.atom` | Recent local notification history as an Atom file |
+| `search-plan.json` | Queries for follow-up research |
 
-## Source catalog
+`latest.json` in the output root points to the latest completed run. Pure search leads do not generate change notifications. Failed collection requests remain visible, and retained events are labeled as earlier observations rather than fresh confirmations.
 
-The [live catalog](https://lonelydoctor.github.io/loyalty-radar/en/sources/) is generated from the shipped Source Packs. Every run records success, failure, skip, browser-assisted status, and row counts. Flyert was removed in v0.1.3 after persistent HTTP 403 failures; there is no claim of Chinese forum coverage through that site. New feeds supplement existing coverage and remain subject to measured source health.
+**Notifications are a local outbox.** No email, mobile push, hosted feed URL, background scheduler, or booking action is included. A separate integration would be needed to deliver these files elsewhere.
 
-The weekly GitHub health workflow probes a bounded sample rather than scraping the full catalog. Its sample is balanced across script-eligible Source Packs and rotates each ISO week so lower-priority and industry sources are not permanently hidden behind a P0-heavy prefix. It stores metadata only and opens a deduplicated source-health Issue after two observed P0 failures. Endpoint failures remain evidence about availability, not claims that a source published no news.
+## Coverage and evidence limits
 
-FlyerTalk feeds are fetched directly first. If a direct request fails and the source declares `fallback_provider: feedly-public`, Loyalty Radar can read Feedly's public cached stream, while preserving the original thread URL and publication time. Reports count these fallback successes separately. The fallback sends only the already-public RSS URL to Feedly; remove the field in a custom Source Pack to disable it.
+The automatic scan defaults to at most 24 discovery queries and 8 publisher feeds. `--max-queries` and `--max-feeds` control those bounds. Google News is a discovery index, not a complete web search or an official source. The host-assisted workflow can search more broadly, but coverage depends on the host's tools and accessible pages.
 
-| Source pack | Default | Typical coverage | Notes |
-| --- | --- | --- | --- |
-| `core` | Enabled | High-signal loyalty and travel-card RSS sources | Stable starting set for most users |
-| `industry` | Enabled | Loyalty economics, regulation, partner contracts, devaluation, and benefit delivery | Includes focused news-index queries |
-| `forums-global` | Enabled | Global airline, hotel, card, and points-and-miles communities | Forum availability can vary |
-| `forums-cn` | Optional by locale/profile | US Card Forum | Browser-assisted only; Flyert is no longer collected |
-| `experimental` | Disabled by default | Noisy, rate-limited, or unstable public sources | Must remain visibly marked in health output |
+Evidence must be relevant, dated, and inside the selected window. Do not substitute the scan time for a missing publication date. A publication date is not an offer deadline; a recent article is not proof that the deal is still available. Source labels distinguish official pages, community reports, publisher reports, and search leads; multiple links do not automatically establish independent confirmation.
 
-The catalog aims for broad coverage of major global programs, not every local loyalty program or every item published on the internet. See [Contributing a source](docs/source-contribution.md) to add a regional source without changing the core package.
+The radar supports English evidence and English output. No automatic translation is performed by `radar` commands. It does not connect to loyalty accounts, search live award inventory, buy points, transfer miles, or make reservations.
 
-## Internationalization
+The broader [source catalog](https://lonelydoctor.github.io/loyalty-radar/en/sources/) also supports the existing weekly reporting workflow. Catalog membership does not guarantee availability. Flyert collection has been removed after persistent HTTP 403 failures. The MileLion, Frequent Flyer Bonuses, and Live From A Lounge supplement the publisher feeds; future availability is measured, not promised.
 
-All renderer-owned labels, filters, statuses, errors, and image text come from locale catalogs. Source brands, account handles, metrics, and URLs keep their canonical form.
+## Optional weekly briefs and translation
 
-| Locale | CLI value | README | Report path convention |
-| --- | --- | --- | --- |
-| English | `en` | `README.md` | filename includes `-en` |
-| Simplified Chinese | `zh-CN` | `README.zh-CN.md` | filename includes `-zh-CN` |
-
-Translation happens after ranking, with identical text translated once and reused across events and evidence. Cache keys include provider, model, source locale, target locale, and a hash of the original text. Transient failures receive bounded retries; failed placeholders can be retried on a later render and are never stored as valid translations.
-
-The default `google-public` provider is an unofficial, no-key endpoint. Availability is not guaranteed, and selected text is transmitted to a third party. Use `none` to disable remote translation or `openai-compatible` with a provider you control, including a compatible local Ollama endpoint.
-
-## Configuration and personal data
-
-`loyalty-radar init` creates user configuration outside the repository using the platform-standard application configuration directory. Personal memberships, card holdings, translation caches, and real reports must not be committed.
-
-Repository data assets are limited to:
-
-- empty or generic configuration templates;
-- source metadata and public URLs;
-- visual assets generated from that committed source metadata;
-- approved public-report JSON sanitized to `loyalty-radar-public-report/v1`;
-- clearly isolated, non-production fixtures under `tests/`, which runtime and public-site code never load.
-
-Private audit JSON, source bodies, personal profiles, card holdings, and translation caches remain local. GitHub Pages can publish only a reviewed public projection containing localized event text, source names, HTTP(S) links, publication times, labels, numeric anchors, and aggregate collection health. The site build rejects `original`, raw-content, private-profile, and full-health fields and never copies its input JSON into `docs/site`.
-
-See [Privacy](PRIVACY.md) for the full data-flow and retention model.
-
-## Responsible collection boundaries
-
-Loyalty Radar collects only publicly accessible material. Its collectors must not:
-
-- sign in to a forum or use a user's cookies;
-- solve or bypass CAPTCHAs;
-- evade anti-bot controls, access controls, or rate limits;
-- collect private messages, account pages, or non-public benefits;
-- teach users to evade a bank, program, merchant, or forum's controls.
-
-Collectors use declared methods, source-specific limits, a recognizable User-Agent, and explicit health states. A `403`, Cloudflare challenge, robots restriction, or parser failure is surfaced as a failed, skipped, or browser-assisted source.
-
-You are responsible for reviewing source terms and applicable law in your jurisdiction before enabling a source pack.
-
-## Public Pages and source catalog
-
-The root, [`/en/`](https://lonelydoctor.github.io/loyalty-radar/en/), and [`/zh-CN/`](https://lonelydoctor.github.io/loyalty-radar/zh-CN/) are report-first landing and archive pages. They render only approved files from `public-briefs/<ISO-WEEK>/report.json` whose schema is `loyalty-radar-public-report/v1`; an absent approved report produces an explicit empty state rather than invented news.
-
-The bilingual Source Catalog Explorer lives at `/en/sources/` and `/zh-CN/sources/`, with `/sources/` as a direct English route. It is rebuilt offline from the committed Source Packs and shows source names, URLs, priority, language, region, and collection method. Counts update with the configuration. Catalog membership is not a claim that a source is currently healthy or published news today.
-
-Release assets use stable paths:
-
-- `docs/assets/overview-en.png`
-- `docs/assets/overview-zh-CN.png`
-- `docs/assets/report-desktop-en.png`
-- `docs/assets/report-mobile-en.png`
-- `docs/assets/catalog-en.gif`
-
-Regenerate the factual 1280 x 640 social preview and rebuild its Pages copy with:
+The existing `run`, `render`, and `audit` commands remain available separately from the interest radar. `public-weekly` uses a neutral profile, a 14-day evidence window, English sources, and English output by default:
 
 ```bash
-uv run --frozen python .github/scripts/build_public_site.py \
-  --render-social-preview docs/assets/social-preview.png
+loyalty-radar run --preset public-weekly --no-image \
+  --output-dir ./output/weekly
+
+# For an explicit bilingual edition, choose a translation provider.
+loyalty-radar run --preset public-weekly --locale en --locale zh-CN \
+  --translation-provider openai-compatible --no-image \
+  --output-dir ./output/weekly-bilingual
 ```
 
-The preview uses product metadata: the configured source count, 14-day evidence window, member and ecosystem lanes, and Plugin / Agent Skill / Python CLI packaging. It never reads report events.
+`none` is the default provider. `openai-compatible` uses `LOYALTY_RADAR_OPENAI_BASE_URL`, `LOYALTY_RADAR_TRANSLATION_MODEL`, and, when needed, `LOYALTY_RADAR_OPENAI_API_KEY`. `google-public` is an explicit alternative using an unofficial endpoint that can rate-limit requests. Translation failures are not successful localized reports.
 
-The [December product review](docs/product-iteration-2026-12.md) records the reliability findings, source choices, and next traveler-focused priorities. Hosted translation configuration is documented in [Growth Operations](docs/growth-operations.md#hosted-translation).
+Weekly reports can include HTML, Markdown, PNG, and private audit JSON. `audit --policy public --input-json /path/to/generated-report.json` creates a separate publication-safe projection; it is **not** an exporter for radar reports. Public audit retains source-health, dates, duplicate, and privacy checks, requires English, and checks additional declared languages. Historical bilingual archives remain readable. Publishing a weekly report still requires human review; local radar files are not automatically uploaded to GitHub Pages.
 
-Visible public report pages show only their target locale and never fall back to original-language content. Each published report includes its generation time, exact 14-day evidence window, future-60-day horizon, collection health, member and ecosystem lanes, full event titles, source times and links, and action, risk, and confidence labels. Raw source bodies are never rendered.
+See [Growth Operations](docs/growth-operations.md#hosted-translation) for optional hosted translation and review-first publication.
 
-## Architecture
+## Installation forms
 
-The same implementation is packaged once inside the portable Skill and exposed through three entry points: Codex Plugin, Agent Skill, and Python CLI. See [Architecture](docs/architecture.md) for module boundaries, data flow, JSON compatibility, and trust boundaries.
+The same implementation ships as a Python package, portable Agent Skill, and Codex Plugin. The portable Skill directory is `plugins/loyalty-radar/skills/loyalty-radar`.
 
-```text
-.agents/plugins/marketplace.json
-plugins/loyalty-radar/
-  .codex-plugin/plugin.json
-  skills/loyalty-radar/
-    SKILL.md
-    agents/openai.yaml
-    scripts/loyalty_radar/
-    references/
-docs/
-tests/
-pyproject.toml
+Pin a Git installation or Codex Marketplace installation to `v0.2.0`:
+
+```bash
+uv tool install "git+https://github.com/lonelydoctor/loyalty-radar.git@v0.2.0"
+codex plugin marketplace add lonelydoctor/loyalty-radar --ref v0.2.0
+codex plugin add loyalty-radar@loyalty-radar
 ```
 
-## Contributing
+## Privacy and contribution
 
-If a report helped you make a travel decision, [star the repository](https://github.com/lonelydoctor/loyalty-radar) or share its dated report link. For useful feedback, include the source URL, what was wrong, and the expected behavior. Suggest regional sources through the source contribution guide; no personal account details are needed.
+Watchlists, evidence imports, SQLite state, reports, and notification history stay on the machine. Keep them outside tracked source files. Online scans send search terms and public-feed requests to the relevant services; the project has no product telemetry. Offline import and reopen require no network. See [Privacy](PRIVACY.md).
 
-Issues and pull requests are welcome during the public beta. Start with [CONTRIBUTING.md](CONTRIBUTING.md), especially the fixture-only PR test rule and the [source contribution guide](docs/source-contribution.md).
+Collection uses publicly accessible material only. Do not sign in with account cookies, bypass access controls or rate limits, or treat a blocked source as proof that no news exists.
 
-- Report security issues privately as described in [SECURITY.md](SECURITY.md).
-- Follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
-- Review the [migration guide](docs/migration-from-loyalty-intel-digest.md) before moving from the personal predecessor Skill.
+Useful feedback includes the source URL, the expected interest/topic match, and what was missing, duplicated, or incorrectly marked as changed. Do not attach private account information. See [Contributing](CONTRIBUTING.md), [source contributions](docs/source-contribution.md), and the [research notes](docs/traveler-intelligence-research.md).
 
-## License and affiliation
+If it helps your research, star the repository or share a dated, reviewed report with its source links. Reports should be useful on their own, not require a star or referral to read.
 
-Code and original documentation are available under the [MIT License](LICENSE).
+## License
 
-Loyalty Radar is an independent open-source project. It is not endorsed by or affiliated with any airline, hotel group, bank, card network, rental-car company, forum, publisher, alliance, or loyalty program. Product and company names identify the programs discussed and remain the property of their respective owners. See [TRADEMARKS.md](TRADEMARKS.md).
+[MIT](LICENSE). Loyalty Radar is independent and is not affiliated with the airlines, hotels, banks, alliances, communities, or publishers it references. See [Trademarks](TRADEMARKS.md) and [Security](SECURITY.md).
