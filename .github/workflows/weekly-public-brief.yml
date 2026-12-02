@@ -10,6 +10,20 @@ on:
         required: true
         default: true
         type: boolean
+      translate_zh:
+        description: Also generate a Chinese edition using the explicitly selected provider
+        required: true
+        default: false
+        type: boolean
+      translation_provider:
+        description: Translation provider (only used when translate_zh is enabled)
+        required: true
+        default: none
+        type: choice
+        options:
+          - none
+          - google-public
+          - openai-compatible
 
 permissions:
   contents: write
@@ -29,6 +43,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+      TRANSLATE_ZH: ${{ github.event_name == 'workflow_dispatch' && inputs.translate_zh || false }}
+      TRANSLATION_PROVIDER: ${{ inputs.translation_provider || 'none' }}
+      LOYALTY_RADAR_OPENAI_BASE_URL: ${{ vars.LOYALTY_RADAR_OPENAI_BASE_URL }}
+      LOYALTY_RADAR_TRANSLATION_MODEL: ${{ vars.LOYALTY_RADAR_TRANSLATION_MODEL }}
+      LOYALTY_RADAR_OPENAI_API_KEY: ${{ secrets.LOYALTY_RADAR_OPENAI_API_KEY }}
     steps:
       - name: Check out repository without persisted credentials
         uses: actions/checkout@v7
@@ -56,16 +75,36 @@ jobs:
       - name: Install locked runtime
         run: uv sync --frozen --no-editable
 
+      - name: Validate the hosted translation provider
+        if: env.TRANSLATE_ZH == 'true'
+        shell: bash
+        run: |
+          case "${TRANSLATION_PROVIDER}" in
+            google-public) ;;
+            openai-compatible)
+              if [[ "${LOYALTY_RADAR_OPENAI_BASE_URL}" != https://* || -z "${LOYALTY_RADAR_TRANSLATION_MODEL}" ]]; then
+                echo '::error::Set an HTTPS LOYALTY_RADAR_OPENAI_BASE_URL and LOYALTY_RADAR_TRANSLATION_MODEL in repository variables.'
+                exit 1
+              fi
+              ;;
+            *)
+              echo '::error::An optional Chinese edition requires an explicitly selected google-public or openai-compatible provider.'
+              exit 1
+              ;;
+          esac
+
       - name: Run the authoritative real public-weekly preset
         id: collect
         continue-on-error: true
-        run: >-
-          uv run --frozen loyalty-radar run
-          --preset public-weekly
-          --translation-provider google-public
-          --translation-delay 0.2
-          --no-image
-          --output-dir "${FULL_DIR}"
+        shell: bash
+        run: |
+          OPTIONS=(--locale en --translation-provider none)
+          if [[ "${TRANSLATE_ZH}" == 'true' ]]; then
+            OPTIONS=(--locale en --locale zh-CN --translation-provider "${TRANSLATION_PROVIDER}" --translation-delay 0.2)
+          fi
+          uv run --frozen loyalty-radar run \
+            --preset public-weekly "${OPTIONS[@]}" \
+            --no-image --output-dir "${FULL_DIR}"
 
       - name: Resolve deterministic run paths
         id: paths
@@ -122,8 +161,8 @@ jobs:
           --output-dir "${PUBLIC_DIR}/outreach"
           --week "${{ steps.paths.outputs.week }}"
 
-      - name: Upload the full private audit JSON for 14 days
-        if: always()
+      - name: Retain full audit JSON only in private repositories
+        if: always() && github.event.repository.private
         uses: actions/upload-artifact@v7
         with:
           name: weekly-public-brief-full-${{ github.run_id }}
@@ -165,7 +204,7 @@ jobs:
               printf '\n```\n' >> "${BODY}"
             fi
           done
-          printf '\nThe Issue is updated in place. Full collection data remains in the 14-day Actions artifact.\n' >> "${BODY}"
+          printf '\nThe Issue is updated in place. Public repositories retain only sanitized artifacts; full collection data is not uploaded.\n' >> "${BODY}"
           NUMBER="$(gh issue list --state all --search "${TITLE} in:title" --json number,title --jq ".[] | select(.title == \"${TITLE}\") | .number" | head -1)"
           if [[ -n "${NUMBER}" ]]; then
             gh issue edit "${NUMBER}" --body-file "${BODY}" --add-label launch-blocker --add-label public-report
@@ -239,7 +278,7 @@ jobs:
           - [ ] Published dates are inside the 14-day window
           - [ ] Event classifications and ordering are correct
           - [ ] No material duplicate event remains
-          - [ ] English and Simplified Chinese text are complete
+          - [ ] English and every explicitly requested translation are complete
           - [ ] Action and risk labels are conservative
           - [ ] No fetched body text, personal profile, path, or credential is present
           - [ ] The empty-state is honest if no event passed

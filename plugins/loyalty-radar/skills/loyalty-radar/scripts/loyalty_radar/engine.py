@@ -2318,11 +2318,41 @@ def build_why(
     verticals: list[str],
     signals: list[str],
     consumer_impact: str,
+    *,
+    locale: str = "zh-CN",
 ) -> str:
     targets = []
     for value in programs + cards:
         if value and value not in targets:
             targets.append(value)
+    if locale == "en":
+        from .i18n import load_catalog
+
+        catalog = load_catalog("en")
+        target_text = " / ".join(targets[:4]) if targets else "the relevant loyalty or card program"
+        if signals:
+            signal_text = ", ".join(catalog.get(f"ecosystem_signal.{value}", value) for value in signals[:3])
+            vertical_text = ", ".join(catalog.get(f"vertical.{value}", value) for value in verticals[:3]) or "loyalty programs"
+            impact = catalog.get(f"consumer_impact.{consumer_impact}", "not yet established")
+            return f"A structural signal for {vertical_text} ({signal_text}). Potential member impact: {impact}."
+        templates = {
+            "policy_change": "May change the long-term value, benefits, or status and redemption strategy for {target}.",
+            "transfer_bonus": "May affect transfer value and redemption options for {target}; confirm award availability and terms before transferring.",
+            "lounge": "May affect lounge access, guest privileges, or routing choices for {target}.",
+            "status_match": "May affect status matches, challenges, or hotel and rental-car benefits for {target}.",
+            "portal_stack": "May affect booking-portal offers, cashback, or benefit stacking for {target}.",
+            "statement_credit": "May affect statement credits, hotel credits, or travel reimbursements for {target}.",
+            "devaluation": "May reduce redemption value for {target}; compare the new points or miles cost before acting.",
+            "clawback": "Involves possible benefit or points clawbacks for {target}; verify the terms before acting.",
+            "bug": "Involves a reported system or posting issue that may affect near-term use of {target}.",
+            "offer": "May offer a promotion, registration opportunity, or benefit stack for {target}; verify eligibility and current availability.",
+        }
+        if topic in templates:
+            return templates[topic].format(target=target_text)
+        if risk != "正常权益":
+            risk_text = catalog.get(f"risk.{risk}", "unconfirmed risk")
+            return f"Relevant to {target_text}, but flagged as {risk_text}; treat it as a lead to verify."
+        return f"Relevant to {target_text}; retain it as evidence for a future decision."
     target_text = "、".join(targets[:4]) if targets else "你的常旅客/信用卡组合"
     if signals:
         signal_text = "、".join(signals[:3])
@@ -2416,6 +2446,8 @@ def classify_row(
     profile_keywords: dict[str, list[str]],
     card_keywords: dict[str, list[str]],
     reference_date: dt.datetime | dt.date | None = None,
+    *,
+    locale: str = "zh-CN",
 ) -> IntelItem:
     title_text = row.get("title", "")
     summary_text = row.get("summary", "")
@@ -2485,7 +2517,7 @@ def classify_row(
         url=row.get("url", ""),
         published_at=row.get("published_at"),
         summary=row.get("summary", ""),
-        why_it_matters=build_why(programs, cards, topic, risk, verticals, signals, consumer_impact),
+        why_it_matters=build_why(programs, cards, topic, risk, verticals, signals, consumer_impact, locale=locale),
         confidence_label=confidence_for(source_cfg, source_type),
         risk_label=risk,
         score=score,
@@ -3112,7 +3144,17 @@ def event_is_foreign_market_card_offer(event: IntelEvent) -> bool:
 
 
 def event_is_expired(event: IntelEvent, reference_date: dt.datetime | dt.date) -> bool:
-    if re.search(r"(?:^|[\[(])expired(?:$|[\])])", event.title, re.I):
+    dated_titles = [
+        (parse_datetime(row.published_at), row.title)
+        for row in [event, *event.evidence]
+        if row.published_at and parse_datetime(row.published_at)
+    ]
+    latest = max((date for date, _title in dated_titles), default=None)
+    titles = [event.title, *(title for date, title in dated_titles if date == latest)]
+    # Withdrawal overrides a future end date; older evidence cannot override a
+    # newer unmarked representative and its current evidence.
+    ended_marker = r"(?:^\s*|[\[(【])(?:expired|gone|ended|closed|已结束|已过期|已截止|已失效)\s*(?:$|[\])】:：])"
+    if any(re.search(ended_marker, title, re.I) for title in titles):
         return True
     reference = reference_date_or_today(reference_date)
     numeric = re.search(r"\bends?\s+(\d{1,2})/(\d{1,2})(?:/(20\d{2}))?", event.title, re.I)
@@ -3563,7 +3605,7 @@ def collect_source(
 
     rows = filter_rows_by_source_keywords(rows, source_cfg)
     items = [
-        classify_row(row, source_cfg, profile_keywords, card_keywords, reference_date=getattr(args, "reference_date", None))
+        classify_row(row, source_cfg, profile_keywords, card_keywords, reference_date=getattr(args, "reference_date", None), locale=getattr(args, "content_locale", "zh-CN"))
         for row in rows
     ]
 
@@ -3608,7 +3650,8 @@ def collect_comment_items(
         except Exception:
             continue
         for comment in comment_rows:
-            comment["title"] = f"评论 DP: {row['title']}"
+            prefix = "Comment datapoint" if getattr(args, "content_locale", "zh-CN") == "en" else "评论 DP"
+            comment["title"] = f"{prefix}: {row['title']}"
             comment["source_type"] = "blog_comment"
             items.append(
                 classify_row(
@@ -3617,6 +3660,7 @@ def collect_comment_items(
                     profile_keywords,
                     card_keywords,
                     reference_date=getattr(args, "reference_date", None),
+                    locale=getattr(args, "content_locale", "zh-CN"),
                 )
             )
         time.sleep(args.detail_delay)

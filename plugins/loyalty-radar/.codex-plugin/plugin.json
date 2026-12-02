@@ -1,7 +1,7 @@
 {
   "name": "loyalty-radar",
-  "version": "0.1.2",
-  "description": "Source-backed loyalty intelligence for points, miles, travel cards, and loyalty ecosystems.",
+  "version": "0.2.0",
+  "description": "Follow loyalty interests, research dated sources, and track travel offers and program changes locally.",
   "author": {
     "name": "lonelydoctor",
     "url": "https://github.com/lonelydoctor"
@@ -19,8 +19,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Loyalty Radar",
-    "shortDescription": "Rank loyalty offers, risks, and ecosystem signals",
-    "longDescription": "Scan public loyalty sources, cluster repeated evidence, and produce personalized reports for airline, hotel, card, and rental-car programs.",
+    "shortDescription": "Follow loyalty interests and track relevant changes",
+    "longDescription": "Research news, offers, and reported pricing errors for selected programs, hotels, airlines, and alliances. Read original sources with host tools, cluster dated evidence, and keep English event cards and change history locally. No live inventory or push delivery.",
     "developerName": "lonelydoctor",
     "category": "Productivity",
     "capabilities": [
@@ -29,9 +29,9 @@
     ],
     "websiteURL": "https://lonelydoctor.github.io/loyalty-radar/",
     "defaultPrompt": [
-      "Run my two-week loyalty intelligence report.",
-      "生成过去两周的常旅客情报报告。",
-      "Show only high-priority card and loyalty risks."
+      "Follow Hyatt and Flying Blue; read dated original sources and show new or changed offers.",
+      "关注星空联盟和新加坡航空，阅读原始来源，生成英文变化卡片。",
+      "Reopen my latest loyalty radar cards without collecting again."
     ],
     "brandColor": "#2458A6",
     "composerIcon": "./assets/icon-128.png",

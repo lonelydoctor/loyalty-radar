@@ -1384,6 +1384,35 @@ class EventQualityTests(unittest.TestCase):
         )
         self.assertEqual(ranked[0].priority_tier, "P3 补充信息")
 
+    def test_withdrawal_markers_override_future_offer_dates(self) -> None:
+        profile = run_digest.load_yaml(run_digest.REFERENCES_DIR / "profile.yaml")
+        for marker in ("(Gone)", "[Ended]", "Closed:", "Expired:", "【已结束】", "已失效："):
+            with self.subTest(marker=marker):
+                event = run_digest.cluster_items([self.make_item(
+                    f"{marker} Hilton transfer bonus through December 7, 2026",
+                    "source-a", "https://example.com/withdrawn",
+                )])[0]
+                event.future_event_dates = ["2026-12-07"]
+                ranked = run_digest.rank_events([event], profile, reference_date=dt.date(2026, 12, 2))
+                self.assertEqual(ranked[0].priority_tier, "P3 补充信息")
+                self.assertEqual(ranked[0].action_label, "只观察")
+
+    def test_ordinary_words_are_not_withdrawal_markers(self) -> None:
+        for title in ("Gone fishing with hotel points", "Closed hotel reopens", "Renew an expired passport", "Hilton bonus through December 7, 2026"):
+            event = run_digest.cluster_items([self.make_item(title, "source-a", "https://example.com/normal")])[0]
+            self.assertFalse(run_digest.event_is_expired(event, dt.date(2026, 12, 2)))
+
+    def test_latest_evidence_can_withdraw_but_old_evidence_does_not(self) -> None:
+        event = run_digest.cluster_items([self.make_item(
+            "Hilton transfer bonus", "source-a", "https://example.com/offer",
+        )])[0]
+        event.published_at = "2026-12-01T10:00:00+00:00"
+        ended = dataclasses.replace(event.evidence[0], title="(Gone) Hilton transfer bonus", published_at="2026-12-02T10:00:00+00:00")
+        event.evidence = [ended]
+        self.assertTrue(run_digest.event_is_expired(event, dt.date(2026, 12, 2)))
+        event.evidence = [dataclasses.replace(ended, published_at="2026-11-01T10:00:00+00:00")]
+        self.assertFalse(run_digest.event_is_expired(event, dt.date(2026, 12, 2)))
+
     def test_undated_forum_clue_is_never_promoted_above_p4(self) -> None:
         profile = run_digest.load_yaml(run_digest.REFERENCES_DIR / "profile.yaml")
         event = run_digest.cluster_items(

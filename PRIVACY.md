@@ -1,6 +1,6 @@
 # Privacy and Data Handling
 
-Loyalty Radar is a local-first open-source Skill and command-line tool. It has no hosted account system, product telemetry, advertising identifier, or background scheduler in the `v0.1.x` public beta.
+Loyalty Radar is a local-first open-source Skill and command-line tool. It has no hosted account system, product telemetry, advertising identifier, or bundled background scheduler in the `v0.2.x` public beta.
 
 This document describes the project's intended data flows. It does not govern third-party websites, translation services, agent hosts, or tools used to install the project.
 
@@ -35,6 +35,8 @@ Loyalty Radar may create:
 - diagnostic logs that exclude secrets and article bodies by default.
 
 Users choose the output directory and control retention.
+
+The interest radar also saves watchlists, SQLite event history, and local notification files. Online discovery sends the selected interest names and topic queries to Google News and requests configured publisher feeds. Host-assisted research uses the host's search and reading services. Offline evidence import and saved-report rendering make no collection requests. Notification files are local outputs, not delivery to a hosted feed, email, or push service.
 
 ### Shareable diagnostics
 
@@ -82,7 +84,7 @@ The project does not intentionally collect in-product usage metrics. Maintainer 
 
 The public website contains the committed source catalog and, after maintainer review, a sanitized weekly report generated from real public-source scans. The public report may contain source-linked titles, URLs, publication and generation times, metrics, classifications, conservative rule-generated summaries, source-health aggregates, and localized text.
 
-The public report format must not contain the private `original` payload, fetched article or forum bodies, public author handles, comments, evidence summaries, absolute paths, personal membership/card configuration, cookies, IP addresses, or translation caches. A private full audit report may be uploaded by the weekly workflow as a maintainer-only GitHub Actions artifact with a 14-day retention period. It is not committed to the repository or deployed to Pages.
+The public report format must not contain the private `original` payload, fetched article or forum bodies, public author handles, comments, evidence summaries, absolute paths, personal membership/card configuration, cookies, IP addresses, or translation caches. The weekly workflow uploads only sanitized artifacts in public repositories. In a private repository, full audit JSON may be retained for 14 days and is accessible to repository readers, not only maintainers. See [GitHub artifact access](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts). Full collection JSON is not committed or deployed to Pages.
 
 Public report pull requests require automated policy validation and a human Top 10 review before merge. A week with insufficient high-confidence events may publish an explicit empty state; the project must not add invented or low-quality events to fill the layout. Test fixtures may use synthetic content only inside the excluded test tree, and release/Public Pages validation rejects mock markers in distributed or deployed files.
 

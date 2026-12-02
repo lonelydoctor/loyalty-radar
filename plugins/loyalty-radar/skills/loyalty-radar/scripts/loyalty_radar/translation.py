@@ -9,6 +9,8 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from datetime import UTC
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -18,6 +20,9 @@ from .i18n import load_catalog, normalize_locale
 from .paths import translation_cache_path
 
 GOOGLE_PUBLIC_URL = "https://translate.googleapis.com/translate_a/single"
+_MAX_ATTEMPTS = 3
+_MAX_RETRY_DELAY = 30.0
+_RETRYABLE_STATUS_CODES = {408, 429, 500, 502, 503, 504}
 
 
 @dataclass
@@ -62,7 +67,12 @@ class GooglePublicProvider:
             response.raise_for_status()
             payload = response.json()
             segments = payload[0] if isinstance(payload, list) and payload else []
-            results.append("".join(str(row[0]) for row in segments if isinstance(row, list) and row))
+            if not isinstance(segments, list) or not segments or any(
+                not isinstance(row, list) or not row or not isinstance(row[0], str)
+                for row in segments
+            ):
+                raise ValueError("Google provider returned invalid translation segments")
+            results.append("".join(row[0] for row in segments))
         return results
 
 
@@ -102,9 +112,7 @@ class OpenAICompatibleProvider:
         if content.startswith("```"):
             content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content, flags=re.S)
         values = json.loads(content)
-        if not isinstance(values, list) or len(values) != len(texts):
-            raise ValueError("OpenAI-compatible provider returned an invalid translation array")
-        return [str(value) for value in values]
+        return _validate_rows(values, len(texts))
 
 
 class NoneProvider:
@@ -135,9 +143,11 @@ def _is_target_language(text: str, locale: str) -> bool:
         return True
     cjk = len(re.findall(r"[\u3400-\u9fff]", text))
     latin = len(re.findall(r"[A-Za-z]", text))
+    if not cjk and not latin:
+        return not any(character.isalpha() for character in text)
     if locale == "zh-CN":
-        return cjk > 0 and cjk >= latin
-    return latin > 0 and latin >= cjk
+        return cjk > 0
+    return latin > 0 and cjk == 0
 
 
 def _load_cache(path: Path) -> dict[str, str]:
@@ -158,6 +168,81 @@ def _save_cache(path: Path, cache: dict[str, str]) -> None:
 def _cache_key(provider: TranslationProvider, source_locale: str, target_locale: str, text: str) -> str:
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
     return f"{provider.name}|{provider.model}|{source_locale}|{target_locale}|{digest}"
+
+
+def _validate_rows(values: Any, expected: int) -> list[str]:
+    if not isinstance(values, list) or len(values) != expected:
+        raise ValueError("Translation provider returned an invalid translation array")
+    if any(not isinstance(value, str) or not value.strip() for value in values):
+        raise ValueError("Translation provider returned an invalid translation string")
+    return [value.strip() for value in values]
+
+
+def _valid_translation(value: Any, original: str, target: str, placeholders: set[str]) -> bool:
+    if not isinstance(value, str) or not value.strip() or value.strip() in placeholders:
+        return False
+    if not any(character.isalpha() for character in original):
+        return True
+    if value.strip().casefold() == original.strip().casefold():
+        return False
+    # Brand-heavy translations may contain more Latin letters than Chinese characters.
+    return _is_target_language(value, target)
+
+
+def _retry_delay(exc: Exception, attempt: int) -> float | None:
+    if isinstance(exc, requests.exceptions.SSLError):
+        return None
+    if isinstance(exc, requests.HTTPError):
+        response = exc.response
+        if response is None or response.status_code not in _RETRYABLE_STATUS_CODES:
+            return None
+        retry_after = response.headers.get("Retry-After", "").strip()
+        if retry_after:
+            try:
+                if re.fullmatch(r"[0-9]+", retry_after):
+                    wait = float(retry_after)
+                else:
+                    retry_at = parsedate_to_datetime(retry_after)
+                    if retry_at.tzinfo is None:
+                        retry_at = retry_at.replace(tzinfo=UTC)
+                    wait = max(0.0, retry_at.timestamp() - time.time())
+                # Do not ignore a long server cooldown by retrying earlier than requested.
+                return wait if wait <= _MAX_RETRY_DELAY else None
+            except (TypeError, ValueError, OverflowError):
+                pass
+    elif not isinstance(exc, (requests.Timeout, requests.ConnectionError)):
+        return None
+    return min(2.0 ** (attempt - 1), _MAX_RETRY_DELAY)
+
+
+def _translate_with_retry(
+    provider: TranslationProvider, texts: list[str], target: str, health: TranslationHealth
+) -> list[str]:
+    for attempt in range(1, _MAX_ATTEMPTS + 1):
+        health.request_attempts += 1
+        try:
+            return provider.translate_batch(texts, "auto", target)
+        except Exception as exc:  # noqa: BLE001
+            wait = _retry_delay(exc, attempt)
+            if attempt == _MAX_ATTEMPTS or wait is None:
+                raise
+            time.sleep(wait)
+    raise AssertionError("Translation retry budget exhausted")
+
+
+def _safe_error(exc: Exception) -> str:
+    # Request exceptions can embed endpoint credentials, headers, or response bodies.
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        detail = f"HTTP {exc.response.status_code}"
+    elif isinstance(exc, requests.Timeout):
+        detail = "translation request timed out"
+    elif isinstance(exc, requests.ConnectionError):
+        detail = "translation connection failed"
+    elif isinstance(exc, ValueError):
+        detail = "invalid translation response"
+    else:
+        detail = "translation failed"
+    return f"{type(exc).__name__}: {detail}"
 
 
 def _postprocess_translation(value: str, original: str, target_locale: str) -> str:
@@ -263,13 +348,22 @@ def localize_report(
     target = normalize_locale(locale)
     cache_file = cache_path or translation_cache_path()
     cache = _load_cache(cache_file)
+    original_cache = cache.copy()
     catalog = load_catalog(target)
     health = TranslationHealth(provider.name, provider.model, target, cache_path=cache_file.name)
-    pending: list[tuple[dict[str, Any], str, str, str]] = []
+    placeholders = {
+        load_catalog(language).text("fallback.translation_failed").strip()
+        for language in ("en", "zh-CN")
+    }
+    pending: dict[str, tuple[str, list[tuple[dict[str, Any], str]]]] = {}
 
     for owner, field_name, original in _text_slots(payload):
         localized = owner.setdefault("localized", {}).setdefault(target, {})
-        if localized.get(field_name):
+        current = localized.get(field_name)
+        if (
+            isinstance(current, str) and current.strip()
+            and current.strip() not in placeholders and _is_target_language(current, target)
+        ):
             continue
         if not original:
             localized[field_name] = catalog.get("fallback.empty", "")
@@ -281,43 +375,56 @@ def localize_report(
             continue
         health.requested += 1
         key = _cache_key(provider, "auto", target, original)
-        if key in cache:
-            localized[field_name] = _postprocess_translation(cache[key], original, target)
+        if _valid_translation(cache.get(key), original, target, placeholders):
+            localized[field_name] = _postprocess_translation(cache[key].strip(), original, target)
             health.cache_hits += 1
             continue
-        pending.append((owner, field_name, original, key))
+        cache.pop(key, None)
+        pending.setdefault(key, (original, []))[1].append((owner, field_name))
 
+    rows = list(pending.items())
     effective_batch_size = max(1, batch_size)
-    total_batches = (len(pending) + effective_batch_size - 1) // effective_batch_size
-    for batch_index, start in enumerate(range(0, len(pending), effective_batch_size), start=1):
-        batch = pending[start : start + effective_batch_size]
-        health.request_attempts += 1
+    total_batches = (len(rows) + effective_batch_size - 1) // effective_batch_size
+    rate_limit_error: requests.HTTPError | None = None
+    for batch_index, start in enumerate(range(0, len(rows), effective_batch_size), start=1):
+        batch = rows[start : start + effective_batch_size]
         try:
-            translated = provider.translate_batch([row[2] for row in batch], "auto", target)
-            if len(translated) != len(batch):
-                raise ValueError("Translation provider returned a different number of rows")
-            for (owner, field_name, _original, key), value in zip(batch, translated, strict=True):
-                value = str(value).strip()
-                if not value:
-                    raise ValueError("Translation provider returned an empty string")
-                value = _postprocess_translation(value, _original, target)
-                owner.setdefault("localized", {}).setdefault(target, {})[field_name] = value
-                cache[key] = value
-                health.translated += 1
+            if rate_limit_error is not None:
+                raise rate_limit_error
+            translated = _validate_rows(
+                _translate_with_retry(provider, [row[1][0] for row in batch], target, health),
+                len(batch),
+            )
+            prepared: list[str] = []
+            for (_key, (original, _slots)), value in zip(batch, translated, strict=True):
+                if not _valid_translation(value, original, target, placeholders):
+                    raise ValueError("Translation provider returned untranslated or failed text")
+                prepared.append(_postprocess_translation(value, original, target))
         except Exception as exc:  # noqa: BLE001
-            message = f"{type(exc).__name__}: {exc}"
+            if isinstance(exc, requests.HTTPError) and exc.response is not None and exc.response.status_code == 429:
+                rate_limit_error = exc
+            message = _safe_error(exc)
             if message not in health.errors:
-                health.errors.append(message[:300])
+                health.errors.append(message)
             placeholder = catalog.text("fallback.translation_failed")
-            for owner, field_name, _original, _key in batch:
-                owner.setdefault("localized", {}).setdefault(target, {})[field_name] = placeholder
-                health.failed += 1
-        if delay and start + effective_batch_size < len(pending):
+            for _key, (_original, slots) in batch:
+                for owner, field_name in slots:
+                    owner.setdefault("localized", {}).setdefault(target, {})[field_name] = placeholder
+                    health.failed += 1
+        else:
+            # Commit only after every result and glossary transformation has succeeded.
+            for (key, (_original, slots)), value in zip(batch, prepared, strict=True):
+                cache[key] = value
+                for owner, field_name in slots:
+                    owner.setdefault("localized", {}).setdefault(target, {})[field_name] = value
+                    health.translated += 1
+        if delay and rate_limit_error is None and start + effective_batch_size < len(rows):
             time.sleep(delay)
         if progress:
             progress(batch_index, total_batches)
 
     _postprocess_report_locale(payload, target)
-    _save_cache(cache_file, cache)
+    if cache != original_cache or provider.name != 'none':
+        _save_cache(cache_file, cache)
     payload.setdefault("translation_health", {})[target] = asdict(health)
     return health

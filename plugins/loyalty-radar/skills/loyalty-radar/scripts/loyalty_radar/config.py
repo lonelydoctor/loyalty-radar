@@ -17,7 +17,7 @@ DEFAULT_SETTINGS = {
     "timezone": "UTC",
     "region": "global",
     "source_packs": ["core", "industry", "forums-global"],
-    "translation": {"provider": "google-public", "model": ""},
+    "translation": {"provider": "none", "model": ""},
 }
 
 PUBLIC_WEEKLY_SOURCE_PACKS = ("core", "industry", "forums-global", "forums-cn")
@@ -113,7 +113,7 @@ def initialize(
     held_cards: list[str] | None = None,
     topics: list[str] | None = None,
     source_packs: list[str] | None = None,
-    translation_provider: str = "google-public",
+    translation_provider: str = "none",
     force: bool = False,
 ) -> ConfigPaths:
     target = paths(directory)

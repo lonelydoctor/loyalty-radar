@@ -22,6 +22,9 @@ if str(PACKAGE_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(PACKAGE_SCRIPTS))
 
 from loyalty_radar.engine import chrome_executable_path  # noqa: E402
+from loyalty_radar.sources import combine_packs, list_packs  # noqa: E402
+
+EXPECTED_SOURCES = len(combine_packs(pack.pack_id for pack in list_packs())[0])
 
 VIEWPORTS = {
     "desktop": {"width": 1440, "height": 1100},
@@ -35,6 +38,17 @@ PAGES = {
     "en-sources": {"path": "/en/sources/", "locale": "en", "kind": "catalog"},
     "zh-CN-sources": {"path": "/zh-CN/sources/", "locale": "zh-CN", "kind": "catalog"},
 }
+
+
+def page_specs(site: Path) -> dict[str, dict[str, str]]:
+    pages = dict(PAGES)
+    # Exercise each locale's most recent real archive without inventing a translation.
+    for locale in ("en", "zh-CN"):
+        archives = sorted((site / locale / "reports").glob("*/index.html"))
+        if archives:
+            relative = archives[-1].parent.relative_to(site).as_posix()
+            pages[f"{locale}-archive"] = {"path": f"/{relative}/", "locale": locale, "kind": "report"}
+    return pages
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -126,6 +140,33 @@ def assert_nonblank(path: Path) -> None:
             raise AssertionError(f"Screenshot has too little visible content: {path}")
 
 
+def check_report_controls(page: Page) -> None:
+    cards = page.locator('.event')
+    total = cards.count()
+    if not total:
+        return
+    search = page.locator('#report-search')
+    search.fill('no-such-loyalty-event-281710')
+    assert page.locator('.event:visible').count() == 0
+    assert page.locator('#report-empty').is_visible()
+    reset = page.locator('.report-filters button[type="reset"]')
+    reset.focus()
+    page.keyboard.press('Enter')
+    assert page.locator('.event:visible').count() == total
+    assert search.evaluate('(node) => document.activeElement === node')
+    first = cards.first
+    source = first.locator('.source-ref').first
+    assert source.count() or first.locator('a[href^="http"]').count()
+    values = first.evaluate('(node) => ({vertical: JSON.parse(node.dataset.verticals)[0], action: node.dataset.action, priority: node.dataset.priority, id: node.dataset.eventId})')
+    for key in ('vertical', 'action', 'priority'):
+        if values[key]:
+            page.locator(f'#report-{key}').select_option(values[key])
+    visible_ids = page.locator('.event:visible').evaluate_all('(nodes) => nodes.map(node => node.dataset.eventId)')
+    assert values['id'] in visible_ids
+    reset.click()
+    assert page.locator('.event:visible').count() == total
+
+
 def test_page(
     browser: Browser,
     base_url: str,
@@ -143,20 +184,23 @@ def test_page(
 
     def route_request(route: Route) -> None:
         parsed = urlparse(route.request.url)
-        if parsed.hostname in {"127.0.0.1", "localhost"}:
+        if parsed.hostname in {"127.0.0.1", "localhost"} or (base_url.startswith('file:') and route.request.url.startswith(base_url + '/')):
             route.continue_()
         else:
             blocked_requests.append(route.request.url)
             route.abort()
 
     context.route("**/*", route_request)
-    response = page.goto(f"{base_url}{page_spec['path']}", wait_until="networkidle", timeout=20_000)
+    page_url = f"{base_url}{page_spec['path']}" + ('index.html' if base_url.startswith('file:') else '')
+    response = page.goto(page_url, wait_until="networkidle", timeout=20_000)
     if response is None or response.status >= 400:
         raise AssertionError(f"{page_name}/{viewport_name}: page did not load successfully")
     page.evaluate("async () => { if (document.fonts) await document.fonts.ready; }")
     layout = inspect_layout(page, page_spec["locale"], page_spec["kind"])
     screenshot = output / f"{page_name}-{viewport_name}.png"
     page.screenshot(path=str(screenshot), full_page=True, animations="disabled")
+    if page_spec["kind"] == "report" and viewport_name in {"desktop", "mobile"}:
+        check_report_controls(page)
     context.close()
 
     failures: list[str] = []
@@ -181,8 +225,8 @@ def test_page(
         failures.append(f"{layout['eventLocaleMismatch']} event locale mismatch(es)")
     if page_spec["kind"] == "report" and layout["reportState"] not in {"empty", "published"}:
         failures.append("missing report state")
-    if page_spec["kind"] == "catalog" and layout["sourceCards"] != 59:
-        failures.append(f"expected 59 source cards, found {layout['sourceCards']}")
+    if page_spec["kind"] == "catalog" and layout["sourceCards"] != EXPECTED_SOURCES:
+        failures.append(f"expected {EXPECTED_SOURCES} source cards, found {layout['sourceCards']}")
     if console_errors:
         failures.append(f"console errors: {console_errors[:3]}")
     if blocked_requests:
@@ -197,6 +241,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--file-mode", action="store_true", help="Read static files directly when local HTTP is unavailable.")
     args = parser.parse_args()
     site = args.site.resolve()
     output = args.output.resolve()
@@ -206,7 +251,7 @@ def main() -> int:
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    base_url = f"http://127.0.0.1:{server.server_port}"
+    base_url = site.as_uri() if args.file_mode else f"http://127.0.0.1:{server.server_port}"
     results: list[dict[str, Any]] = []
     errors: list[str] = []
     try:
@@ -217,7 +262,7 @@ def main() -> int:
                 launch_args["executable_path"] = chrome_path
             browser = playwright.chromium.launch(**launch_args)
             try:
-                for page_name, page_spec in PAGES.items():
+                for page_name, page_spec in page_specs(site).items():
                     for viewport_name, viewport in VIEWPORTS.items():
                         try:
                             results.append(test_page(browser, base_url, page_name, page_spec, viewport_name, viewport, output))

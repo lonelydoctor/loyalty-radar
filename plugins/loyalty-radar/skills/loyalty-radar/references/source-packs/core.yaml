@@ -4,6 +4,51 @@ pack:
   description: Stable editorial and deal feeds with strong member-level signal.
   default_enabled: true
 sources:
+- id: milelion
+  name: The MileLion
+  site: The MileLion
+  priority: P1
+  source_type: rss
+  fetch_method: rss
+  url: https://milelion.com/feed/
+  programs: [Singapore Airlines, Shangri-La, Marriott, Hilton, Accor]
+  verticals: [hotel, airline, credit_card]
+  default_limit: 20
+  enabled: true
+  region: global
+  language: en
+  rate_limit_seconds: 0.8
+  note: Publisher RSS; Singapore-focused eligibility. The feed currently exposes only ten recent entries.
+- id: frequent-flyer-bonuses
+  name: Frequent Flyer Bonuses
+  site: Frequent Flyer Bonuses
+  priority: P1
+  source_type: rss
+  fetch_method: rss
+  url: https://blog.frequentflyerbonuses.com/feed
+  programs: [Accor, Marriott, Hilton, Hyatt, IHG, Flying Blue]
+  verticals: [hotel, airline, credit_card]
+  default_limit: 20
+  enabled: true
+  region: global
+  language: en
+  rate_limit_seconds: 0.8
+  note: Publisher RSS; verify registration, country and stay restrictions at the original offer.
+- id: live-from-a-lounge
+  name: Live From A Lounge
+  site: Live From A Lounge
+  priority: P1
+  source_type: rss
+  fetch_method: rss
+  url: https://livefromalounge.com/feed/
+  programs: [Air India, Singapore Airlines, Marriott, Hilton, Accor]
+  verticals: [hotel, airline, credit_card]
+  default_limit: 20
+  enabled: true
+  region: global
+  language: en
+  rate_limit_seconds: 0.8
+  note: Publisher RSS; India-focused eligibility. An offer marked Gone is not actionable even before its advertised end date.
 - id: doctor-of-credit-cards
   name: Doctor of Credit - Credit Cards
   site: Doctor of Credit

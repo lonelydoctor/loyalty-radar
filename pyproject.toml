@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "loyalty-radar"
-version = "0.1.2"
-description = "Source-backed loyalty intelligence for points, miles, travel cards, and loyalty ecosystems."
+version = "0.2.0"
+description = "Follow loyalty interests, research dated sources, and track travel offers and program changes locally."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -54,7 +54,7 @@ where = ["plugins/loyalty-radar/skills/loyalty-radar/scripts"]
 include = ["loyalty_radar*"]
 
 [tool.setuptools.package-data]
-loyalty_radar = ["py.typed"]
+loyalty_radar = ["py.typed", "radar-icon.png"]
 
 [tool.setuptools.data-files]
 "share/loyalty-radar" = [

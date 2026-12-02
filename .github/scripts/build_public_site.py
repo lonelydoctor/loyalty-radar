@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Build the offline bilingual Loyalty Radar public site.
+"""Build the offline English-first Loyalty Radar public site.
 
 The only accepted report input is the publication-safe output of
 ``loyalty-radar audit --policy public``:
 
 * committed reports live at ``public-briefs/<ISO-WEEK>/report.json``;
 * ``schema_id`` is exactly ``loyalty-radar-public-report/v1``;
-* event text is present in both ``localized.en`` and ``localized.zh-CN``;
+* event text is present in each declared locale, including ``localized.en``;
 * event evidence uses the allowlisted ``source_refs`` and ``taxonomy`` fields;
 * private audit fields and raw/original source text are rejected.
 
@@ -30,7 +30,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SITE = ROOT / "docs" / "site"
@@ -142,7 +142,7 @@ TEXT = {
         "description": "Reviewed, source-linked loyalty intelligence for members and the wider loyalty ecosystem.",
         "nav_latest": "Latest report",
         "nav_archive": "Archive",
-        "nav_sources": "59-source catalog",
+        "nav_sources": "Source catalog",
         "nav_github": "GitHub",
         "language": "Language",
         "skip": "Skip to content",
@@ -166,7 +166,17 @@ TEXT = {
         "audited": "Public audit completed",
         "window": "Evidence window",
         "future": "Forward watch",
-        "future_value": "Next {days} days",
+        "future_value": "{days} days from report generation",
+        "snapshot": "Historical snapshot",
+        "snapshot_notice": "Recorded at {date}. Offers may have changed or ended; verify the linked source before acting. Weekly reports are marked out of date after 7 days.",
+        "age_recent": "{days} days since generation; offer availability is not verified live.",
+        "age_stale": "Report is out of date: {days} days since generation.",
+        "report_search": "Search events, programs or sources",
+        "filter_events": "Filter events",
+        "action_filter": "Action",
+        "clear_filters": "Clear filters",
+        "matching_events": "{count} of {total} events",
+        "no_events": "No events match. Clear filters or try another keyword.",
         "collection": "Collection health",
         "health_eyebrow": "Health",
         "configured": "Configured sources",
@@ -188,7 +198,7 @@ TEXT = {
         "published": "Published",
         "source": "Sources",
         "metrics": "Numeric anchors",
-        "future_dates": "Future dates",
+        "future_dates": "Dates mentioned (not verified deadlines)",
         "unknown_time": "Time unavailable",
         "vertical": "Vertical",
         "topic": "Topic",
@@ -196,8 +206,8 @@ TEXT = {
         "consumer_impact": "Member impact",
         "programs_label": "Programs / card families",
         "event_count": "{count} events",
-        "catalog_eyebrow": "v0.1.2 · Repository source configuration",
-        "catalog_title": "Public 59-source catalog",
+        "catalog_eyebrow": "v0.2.0 · Repository source configuration",
+        "catalog_title": "Public {count}-source catalog",
         "catalog_subtitle": "Configured public forums, feeds, publishers, and news queries used by Loyalty Radar.",
         "catalog_notice": "This catalog is generated from committed real source configuration. It does not claim that a source is currently healthy or that it published news today.",
         "source_packs": "Source packs",
@@ -223,7 +233,7 @@ TEXT = {
         "description": "面向会员与忠诚计划生态、经过审核且可追溯来源的公开情报。",
         "nav_latest": "最新报告",
         "nav_archive": "报告归档",
-        "nav_sources": "59 个来源",
+        "nav_sources": "来源目录",
         "nav_github": "GitHub",
         "language": "语言",
         "skip": "跳到主要内容",
@@ -247,7 +257,17 @@ TEXT = {
         "audited": "公开审计完成时间",
         "window": "证据窗口",
         "future": "后续关注",
-        "future_value": "未来 {days} 天",
+        "future_value": "自报告生成起 {days} 天",
+        "snapshot": "历史快照",
+        "snapshot_notice": "记录于 {date}。优惠可能已经变更或结束，行动前请核对原始来源。周报生成超过 7 天后标记为过期。",
+        "age_recent": "距生成已 {days} 天；优惠可用性未经实时核验。",
+        "age_stale": "报告已过期：距生成已 {days} 天。",
+        "report_search": "搜索事件、项目或来源",
+        "filter_events": "筛选事件",
+        "action_filter": "行动",
+        "clear_filters": "清空筛选",
+        "matching_events": "显示 {count} / {total} 个事件",
+        "no_events": "没有符合条件的事件，请清空筛选或更换关键词。",
         "collection": "采集健康",
         "health_eyebrow": "健康检查",
         "configured": "配置来源",
@@ -269,7 +289,7 @@ TEXT = {
         "published": "发布时间",
         "source": "来源",
         "metrics": "数字锚点",
-        "future_dates": "未来节点",
+        "future_dates": "提及日期（不等同于截止日期）",
         "unknown_time": "时间未提供",
         "vertical": "行业",
         "topic": "主题",
@@ -277,8 +297,8 @@ TEXT = {
         "consumer_impact": "会员影响",
         "programs_label": "项目 / 卡产品族",
         "event_count": "{count} 个事件",
-        "catalog_eyebrow": "v0.1.2 · 仓库来源配置",
-        "catalog_title": "公开 59 来源目录",
+        "catalog_eyebrow": "v0.2.0 · 仓库来源配置",
+        "catalog_title": "公开 {count} 来源目录",
         "catalog_subtitle": "Loyalty Radar 配置的公开论坛、订阅源、媒体与新闻查询。",
         "catalog_notice": "本目录根据仓库中真实提交的来源配置生成，不代表来源当前可访问，也不代表它今天发布了新闻。",
         "source_packs": "来源包",
@@ -408,6 +428,7 @@ class PublicReport:
     future_watch_days: int
     collection_health: dict[str, Any]
     events: list[dict[str, Any]]
+    locales: tuple[str, ...] = LOCALES
 
 
 def esc(value: Any) -> str:
@@ -490,6 +511,8 @@ def load_source_catalog(pack_dir: Path) -> tuple[list[Pack], list[dict[str, Any]
         pack_id = str(pack.get("id") or "").strip()
         if not re.fullmatch(r"[a-z0-9-]+", pack_id):
             raise ValueError(f"{path}: invalid or missing pack id")
+        if any(pack.pack_id == pack_id for pack in packs):
+            raise ValueError(f"{path}: duplicate pack id {pack_id!r}")
         packs.append(Pack(pack_id, str(pack.get("name") or pack_id), bool(pack.get("default_enabled")), len(rows)))
         for row in rows:
             source_id = str(row.get("id") or "").strip()
@@ -503,8 +526,8 @@ def load_source_catalog(pack_dir: Path) -> tuple[list[Pack], list[dict[str, Any]
                 raise ValueError(f"{path}: {source_id} has a non-HTTP URL")
             row["pack_id"] = pack_id
             sources.append(row)
-    if len(packs) != 5 or len(sources) != 59:
-        raise ValueError(f"Expected the committed 5-pack / 59-source catalog, found {len(packs)} / {len(sources)}")
+    if not packs or not sources:
+        raise ValueError("Source catalog must contain at least one configured pack and source")
     return packs, sources
 
 
@@ -629,7 +652,8 @@ def normalize_source_rows(event: dict[str, Any], event_path: str) -> list[dict[s
 
 
 def normalize_event(
-    event: dict[str, Any], index: int, window_start: dt.datetime, window_end: dt.datetime
+    event: dict[str, Any], index: int, window_start: dt.datetime, window_end: dt.datetime,
+    locales: tuple[str, ...] = LOCALES,
 ) -> dict[str, Any]:
     path = f"report.items[{index}]"
     require_known_keys(event, EVENT_KEYS, path)
@@ -637,10 +661,10 @@ def normalize_event(
     if re.search(r"\s", event_id):
         raise ValueError(f"{path}.event_id must not contain whitespace")
     localized = event.get("localized")
-    if not isinstance(localized, dict) or set(localized) != set(LOCALES):
-        raise ValueError(f"{path}.localized must contain exactly en and zh-CN; locale fallback is forbidden")
+    if not isinstance(localized, dict) or set(localized) != set(locales):
+        raise ValueError(f"{path}.localized must match publication.locales; locale fallback is forbidden")
     clean_localized: dict[str, dict[str, str]] = {}
-    for locale in LOCALES:
+    for locale in locales:
         values = localized.get(locale)
         if not isinstance(values, dict):
             raise ValueError(f"{path}.localized.{locale} must be an object")
@@ -807,8 +831,9 @@ def load_public_report(path: Path, report_id: str) -> PublicReport:
     if future_days != 60:
         raise ValueError(f"{path}: publication.future_watch_days must be 60")
     require_string_list(publication, "source_packs", f"{path.name}.publication", unique=True)
-    if publication.get("locales") != list(LOCALES):
-        raise ValueError(f"{path}: publication.locales must be exactly ['en', 'zh-CN']")
+    locales = require_string_list(publication, "locales", f"{path.name}.publication", unique=True)
+    if "en" not in locales or not set(locales) <= set(LOCALES):
+        raise ValueError(f"{path}: publication.locales must include en and contain only supported locales")
     event_count = publication.get("event_count")
     if isinstance(event_count, bool) or not isinstance(event_count, int) or event_count < 0:
         raise ValueError(f"{path}: publication.event_count must be a non-negative integer")
@@ -819,7 +844,7 @@ def load_public_report(path: Path, report_id: str) -> PublicReport:
         raise ValueError(f"{path}: publication.event_count must match the items array")
     window_end = generated
     window_start = generated - dt.timedelta(hours=hours)
-    events = [normalize_event(row, index, window_start, window_end) for index, row in enumerate(rows) if isinstance(row, dict)]
+    events = [normalize_event(row, index, window_start, window_end, tuple(locales)) for index, row in enumerate(rows) if isinstance(row, dict)]
     if len(events) != len(rows):
         raise ValueError(f"{path}: every item must be an object")
     event_ids = [event["event_id"] for event in events]
@@ -836,6 +861,7 @@ def load_public_report(path: Path, report_id: str) -> PublicReport:
         future_days,
         clean_health,
         events,
+        tuple(locales),
     )
 
 
@@ -889,14 +915,14 @@ def relative_prefix(path: Path, site: Path) -> str:
     return "../" * depth
 
 
-def language_links(prefix: str, current: str, suffix: str = "") -> str:
-    en_href = f"{prefix}en/{suffix}"
-    zh_href = f"{prefix}zh-CN/{suffix}"
+def language_links(prefix: str, current: str, suffix: str = "", locales: tuple[str, ...] = LOCALES) -> str:
+    names = {"en": "English", "zh-CN": "简体中文"}
     return (
         '<nav class="language-switch" aria-label="Language / 语言">'
-        f'<a class="{"current" if current == "en" else ""}" href="{esc(en_href)}" hreflang="en">English</a>'
-        f'<a class="{"current" if current == "zh-CN" else ""}" href="{esc(zh_href)}" hreflang="zh-CN">简体中文</a>'
-        "</nav>"
+        + "".join(
+            f'<a class="{"current" if current == locale else ""}" href="{esc(prefix + locale + "/" + suffix)}" hreflang="{locale}">{names[locale]}</a>'
+            for locale in locales
+        ) + "</nav>"
     )
 
 
@@ -931,7 +957,7 @@ def ctas(locale: str, prefix: str) -> str:
 def empty_report(locale: str, prefix: str) -> str:
     text = TEXT[locale]
     return f"""<main id="content" class="report-page" data-report-state="empty" data-report-contract="{SCHEMA_ID}">
-<section class="report-hero" data-layout-check><div class="hero-copy"><p class="eyebrow">{esc(text['eyebrow'])}</p><h1>{esc(text['title'])}</h1><p class="hero-subtitle" data-critical-text>{esc(text['subtitle'])}</p></div><aside class="edition-mark" aria-label="{esc(text['public_beta'])}"><span>{esc(text['public_beta'])}</span><strong>v0.1.2</strong><small>{esc(text['report_archive_mark'])}</small></aside></section>
+<section class="report-hero" data-layout-check><div class="hero-copy"><p class="eyebrow">{esc(text['eyebrow'])}</p><h1>{esc(text['title'])}</h1><p class="hero-subtitle" data-critical-text>{esc(text['subtitle'])}</p></div><aside class="edition-mark" aria-label="{esc(text['public_beta'])}"><span>{esc(text['public_beta'])}</span><strong>v0.2.0</strong><small>{esc(text['report_archive_mark'])}</small></aside></section>
 <section class="empty-report" data-layout-check><p class="section-number">{esc(text['awaiting_review'])}</p><h2 data-critical-text>{esc(text['empty_title'])}</h2><p>{esc(text['empty_body'])}</p>{ctas(locale, prefix)}</section>
 <section class="archive-section" id="archive" data-layout-check><div class="section-heading"><p class="eyebrow">{esc(text['archive_eyebrow'])}</p><h2>{esc(text['archive'])}</h2></div><p class="archive-empty">{esc(text['archive_empty'])}</p></section>
 </main>"""
@@ -990,7 +1016,13 @@ def event_card(event: dict[str, Any], locale: str, index: int) -> str:
     future = ""
     if event["future_event_dates"]:
         future = f'<div class="event-extra"><dt>{esc(text["future_dates"])}</dt><dd>{esc(" / ".join(event["future_event_dates"]))}</dd></div>'
-    return f"""<article class="event" data-event-id="{esc(event['event_id'])}" data-event-locale="{locale}" data-layout-check>
+    search = " ".join([
+        *(value for translation in event["localized"].values() for value in translation.values()),
+        programs, topic, vertical, action, event["priority"],
+        *(source["name"] for source in event["sources"]),
+    ])
+    action_key = label("en", "action", event["action_label"], {}, "action_label")
+    return f"""<article class="event" id="event-{esc(quote(event['event_id'], safe=''))}" data-event-id="{esc(event['event_id'])}" data-event-locale="{locale}" data-search="{esc(search)}" data-verticals="{esc(json.dumps(event['vertical']))}" data-action="{esc(action_key)}" data-priority="{esc(event['priority'])}" data-lane="{esc(event['lane'])}" data-layout-check>
 <div class="event-sequence">{index:02d}</div><div class="event-content"><div class="badges"><span class="badge priority">{esc(event['priority'])}</span><span class="badge action">{esc(action)}</span><span class="badge risk">{esc(risk)}</span><span class="badge confidence">{esc(confidence)}</span></div>
 <h3 class="event-title" data-critical-text>{esc(localized['title'])}</h3><p class="event-summary">{esc(localized['summary'])}</p>
 <div class="why"><span>{esc(text['why'])}</span><p>{esc(localized['why_it_matters'])}</p></div>
@@ -1006,11 +1038,40 @@ def lane(report: PublicReport, locale: str, lane_id: str) -> str:
     content = "".join(event_card(event, locale, index) for index, event in enumerate(rows, 1))
     if not content:
         content = f'<p class="lane-empty">{esc(text["no_lane"])}</p>'
-    return f'<section class="lane lane-{esc(lane_id)}" aria-labelledby="lane-{esc(lane_id)}"><div class="lane-heading"><span>{len(rows):02d}</span><div><h2 id="lane-{esc(lane_id)}">{esc(text[title_key])}</h2><p>{esc(text[description_key])}</p></div></div>{content}</section>'
+    filtered_empty = f'<p class="lane-empty" data-lane-empty="{esc(lane_id)}" hidden>{esc(text["no_events"])}</p>' if rows else ""
+    return f'<section class="lane lane-{esc(lane_id)}" aria-labelledby="lane-{esc(lane_id)}"><div class="lane-heading"><span data-lane-count="{esc(lane_id)}">{len(rows):02d}</span><div><h2 id="lane-{esc(lane_id)}">{esc(text[title_key])}</h2><p>{esc(text[description_key])}</p></div></div>{content}{filtered_empty}</section>'
+
+
+def report_filters(report: PublicReport, locale: str) -> str:
+    text = TEXT[locale]
+    verticals = sorted({value for event in report.events for value in event["vertical"]})
+    actions = {
+        label("en", "action", event["action_label"], {}, "action_label"):
+        label(locale, "action", event["action_label"], {}, "action_label")
+        for event in report.events
+    }
+    priorities = sorted({event["priority"] for event in report.events})
+    options = (
+        ("vertical", text["vertical"], [(value, label(locale, "vertical", value, {}, "vertical_label")) for value in verticals]),
+        ("action", text["action_filter"], sorted(actions.items())),
+        ("priority", text["priority"], [(value, value) for value in priorities]),
+    )
+    selects = "".join(
+        f'<label><span>{esc(title)}</span><select id="report-{key}"><option value="">{esc(text["all"])}</option>'
+        + "".join(f'<option value="{esc(value)}">{esc(title)}</option>' for value, title in values)
+        + '</select></label>'
+        for key, title, values in options
+    )
+    return f'''<form class="report-filters" aria-label="{esc(text['filter_events'])}" hidden>
+<label><span>{esc(text['report_search'])}</span><input type="search" id="report-search"></label>{selects}
+<button type="reset" class="button secondary">{esc(text['clear_filters'])}</button>
+<p id="report-results" role="status" aria-live="polite" aria-atomic="true" data-template="{esc(text['matching_events'])}">{esc(text['matching_events'].format(count=len(report.events), total=len(report.events)))}</p>
+<p id="report-empty" hidden>{esc(text['no_events'])}</p></form>'''
 
 
 def archive(report_rows: list[PublicReport], locale: str, prefix: str, current_id: str = "") -> str:
     text = TEXT[locale]
+    report_rows = [report for report in report_rows if locale in report.locales]
     if not report_rows:
         body = f'<p class="archive-empty">{esc(text["archive_empty"])}</p>'
     else:
@@ -1021,20 +1082,23 @@ def archive(report_rows: list[PublicReport], locale: str, prefix: str, current_i
     return f'<section class="archive-section" id="archive" data-layout-check><div class="section-heading"><p class="eyebrow">{esc(text["archive_eyebrow"])}</p><h2>{esc(text["archive"])}</h2></div>{body}</section>'
 
 
-def report_body(report: PublicReport, reports: list[PublicReport], locale: str, prefix: str, include_archive: bool) -> str:
+def report_body(report: PublicReport, reports: list[PublicReport], locale: str, prefix: str, include_archive: bool, *, archived: bool = False) -> str:
     text = TEXT[locale]
     archive_html = archive(reports, locale, prefix, report.report_id) if include_archive else ""
     return f"""<main id="content" class="report-page" data-report-state="published" data-report-contract="{SCHEMA_ID}" data-report-id="{esc(report.report_id)}" data-window-hours="{report.hours}" data-future-days="{report.future_watch_days}">
-<section class="report-hero published" data-layout-check><div class="hero-copy"><p class="eyebrow">{esc(text['latest'])}</p><h1>{esc(text['title'])}</h1><p class="hero-subtitle" data-critical-text>{esc(text['subtitle'])}</p>{ctas(locale, prefix)}</div><dl class="report-meta"><div><dt>{esc(text['generated'])}</dt><dd><time datetime="{esc(report.generated_at.isoformat())}">{esc(format_time(report.generated_at, locale))}</time></dd></div><div><dt>{esc(text['audited'])}</dt><dd><time datetime="{esc(report.audited_at.isoformat())}">{esc(format_time(report.audited_at, locale))}</time></dd></div><div><dt>{esc(text['window'])}</dt><dd>{esc(format_window(report, locale))}</dd></div><div><dt>{esc(text['future'])}</dt><dd>{esc(text['future_value'].format(days=report.future_watch_days))}</dd></div></dl></section>
-{health_metrics(report, locale)}<section class="lane-grid" data-layout-check>{lane(report, locale, 'c-end')}{lane(report, locale, 'ecosystem')}</section>{archive_html}</main>"""
+<aside class="report-freshness" data-generated-at="{esc(report.generated_at.isoformat())}" data-stale-days="7" data-recent="{esc(text['age_recent'])}" data-stale="{esc(text['age_stale'])}" aria-label="{esc(text['snapshot'])}"><strong>{esc(text['snapshot'])}</strong><p>{esc(text['snapshot_notice'].format(date=format_time(report.generated_at, locale)))}</p><p id="report-age" role="status" aria-live="polite"></p></aside>
+<section class="report-hero published" data-layout-check><div class="hero-copy"><p class="eyebrow">{esc(text['archive'] if archived else text['latest'])}</p><h1>{esc(text['title'])}</h1><p class="hero-subtitle" data-critical-text>{esc(text['subtitle'])}</p>{ctas(locale, prefix)}</div><dl class="report-meta"><div><dt>{esc(text['generated'])}</dt><dd><time datetime="{esc(report.generated_at.isoformat())}">{esc(format_time(report.generated_at, locale))}</time></dd></div><div><dt>{esc(text['audited'])}</dt><dd><time datetime="{esc(report.audited_at.isoformat())}">{esc(format_time(report.audited_at, locale))}</time></dd></div><div><dt>{esc(text['window'])}</dt><dd>{esc(format_window(report, locale))}</dd></div><div><dt>{esc(text['future'])}</dt><dd>{esc(text['future_value'].format(days=report.future_watch_days))}</dd></div></dl></section>
+{health_metrics(report, locale)}{report_filters(report, locale)}<section class="lane-grid" data-layout-check>{lane(report, locale, 'c-end')}{lane(report, locale, 'ecosystem')}</section>{archive_html}<script src="{esc(prefix)}assets/report.js" defer></script></main>"""
 
 
 def report_page(report: PublicReport, reports: list[PublicReport], locale: str, site: Path) -> tuple[Path, str]:
     path = site / locale / "reports" / report.report_id / "index.html"
     prefix = relative_prefix(path, site)
-    language = language_links(prefix, locale, f"reports/{report.report_id}/")
-    body = report_body(report, reports, locale, prefix, include_archive=False)
-    title = f"{TEXT[locale]['latest']} · Loyalty Radar"
+    if locale not in report.locales:
+        raise ValueError(f"Report {report.report_id} has no {locale} edition")
+    language = language_links(prefix, locale, f"reports/{report.report_id}/", report.locales)
+    body = report_body(report, reports, locale, prefix, include_archive=False, archived=True)
+    title = f"{report.report_id} · {TEXT[locale]['archive']} · Loyalty Radar"
     return path, page_shell(locale, title, TEXT[locale]["description"], body, prefix, language)
 
 
@@ -1042,8 +1106,9 @@ def landing_page(locale: str, reports: list[PublicReport], site: Path, *, root_a
     path = site / "index.html" if root_alias else site / locale / "index.html"
     prefix = relative_prefix(path, site)
     language = language_links(prefix, locale)
-    if reports:
-        body = report_body(reports[0], reports, locale, prefix, include_archive=True)
+    available = [report for report in reports if locale in report.locales]
+    if available:
+        body = report_body(available[0], available, locale, prefix, include_archive=True, archived=available[0] != reports[0])
     else:
         body = empty_report(locale, prefix)
     return path, page_shell(locale, "Loyalty Radar · Public reports", TEXT[locale]["description"], body, prefix, language)
@@ -1053,7 +1118,8 @@ def latest_page(locale: str, reports: list[PublicReport], site: Path) -> tuple[P
     path = site / locale / "latest" / "index.html"
     prefix = relative_prefix(path, site)
     language = language_links(prefix, locale, "latest/")
-    body = report_body(reports[0], reports, locale, prefix, include_archive=False) if reports else empty_report(locale, prefix)
+    available = [report for report in reports if locale in report.locales]
+    body = report_body(available[0], available, locale, prefix, include_archive=False, archived=available[0] != reports[0]) if available else empty_report(locale, prefix)
     return path, page_shell(locale, f"{TEXT[locale]['latest']} · Loyalty Radar", TEXT[locale]["description"], body, prefix, language)
 
 
@@ -1073,7 +1139,7 @@ def source_card(source: dict[str, Any], locale: str) -> str:
     )
     fact_html = "".join(f"<div><dt>{esc(key)}</dt><dd>{esc(value)}</dd></div>" for key, value in facts)
     search = " ".join(str(value) for value in (source.get("name"), source.get("site"), source.get("pack_id"), source.get("region"), source.get("language"), programs)).lower()
-    return f"""<article class="source-card" data-search="{esc(search)}" data-pack="{esc(source.get('pack_id'))}" data-method="{esc(source.get('fetch_method'))}" data-priority="{esc(source.get('priority'))}" data-layout-check>
+    return f"""<article class="source-card" data-source-id="{esc(source['id'])}" data-search="{esc(search)}" data-pack="{esc(source.get('pack_id'))}" data-method="{esc(source.get('fetch_method'))}" data-priority="{esc(source.get('priority'))}" data-layout-check>
 <div class="source-card-head"><span>{esc(source.get('priority'))}</span><small>{esc(source.get('language'))}</small></div><h2>{esc(source.get('name'))}</h2><p>{esc(source.get('site'))}</p><dl>{fact_html}</dl><a href="{esc(source.get('url'))}" target="_blank" rel="noreferrer">{esc(text['open_source'])}</a></article>"""
 
 
@@ -1086,7 +1152,7 @@ def catalog_body(locale: str, packs: list[Pack], sources: list[dict[str, Any]], 
     method_options = "".join(f'<option value="{esc(method)}">{esc(pair[0 if locale == "en" else 1])}</option>' for method, pair in METHODS.items())
     cards = "".join(source_card(source, locale) for source in sources)
     return f"""<main id="content" class="catalog-page" data-catalog-count="{len(sources)}">
-<section class="catalog-hero" data-layout-check><p class="eyebrow">{esc(text['catalog_eyebrow'])}</p><h1>{esc(text['catalog_title'])}</h1><p class="hero-subtitle" data-critical-text>{esc(text['catalog_subtitle'])}</p><p class="catalog-notice">{esc(text['catalog_notice'])}</p></section>
+<section class="catalog-hero" data-layout-check><p class="eyebrow">{esc(text['catalog_eyebrow'])}</p><h1>{esc(text['catalog_title'].format(count=len(sources)))}</h1><p class="hero-subtitle" data-critical-text>{esc(text['catalog_subtitle'])}</p><p class="catalog-notice">{esc(text['catalog_notice'])}</p></section>
 <section class="catalog-metrics" data-layout-check><div><strong>{len(sources)}</strong><span>{esc(text['configured_sources'])}</span></div><div><strong>{len(packs)}</strong><span>{esc(text['source_packs'])}</span></div><div><strong>{script_count}</strong><span>{esc(text['script_collectors'])}</span></div><div><strong>{browser_count}</strong><span>{esc(text['browser_assisted'])}</span></div></section>
 <section class="catalog-content"><div class="pack-strip" data-layout-check>{pack_buttons}</div><div class="catalog-controls" data-layout-check><label><span>{esc(text['search'])}</span><input id="source-search" type="search" placeholder="{esc(text['search'])}"></label><label><span>{esc(text['pack'])}</span><select id="source-pack"><option value="all">{esc(text['all'])}</option>{pack_options}</select></label><label><span>{esc(text['method'])}</span><select id="source-method"><option value="all">{esc(text['all'])}</option>{method_options}</select></label><label><span>{esc(text['priority'])}</span><select id="source-priority"><option value="all">{esc(text['all'])}</option><option>P0</option><option>P1</option><option>P2</option></select></label></div>
 <div class="catalog-count"><strong id="visible-source-count">{len(sources)}</strong> / {len(sources)}</div><div class="source-grid">{cards}</div><p class="catalog-empty" id="catalog-empty">{esc(text['no_results'])}</p></section>
@@ -1097,7 +1163,7 @@ def catalog_page(locale: str, packs: list[Pack], sources: list[dict[str, Any]], 
     prefix = relative_prefix(path, site)
     language = language_links(prefix, locale, "sources/")
     body = catalog_body(locale, packs, sources, prefix)
-    title = f"{TEXT[locale]['catalog_title']} · Loyalty Radar"
+    title = f"{TEXT[locale]['catalog_title'].format(count=len(sources))} · Loyalty Radar"
     return path, page_shell(locale, title, TEXT[locale]["catalog_subtitle"], body, prefix, language)
 
 
@@ -1108,7 +1174,81 @@ SITE_CSS = r"""
 @media(max-width:1100px){.site-header{grid-template-columns:auto 1fr}.language-switch{grid-column:1/-1;justify-self:end;margin-top:-16px;margin-bottom:8px}.health-grid{grid-template-columns:repeat(4,1fr)}.lane-grid{grid-template-columns:1fr}.lane:first-child{padding-right:0;border-right:0}.lane:last-child{padding-left:0;margin-top:40px}.source-grid{grid-template-columns:1fr 1fr}.pack-strip{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:720px){.site-header{position:static;grid-template-columns:1fr auto;padding:13px 18px;gap:12px}.primary-nav{grid-column:1/-1;grid-row:2;justify-content:flex-start;overflow-x:auto;gap:18px;padding-bottom:3px}.language-switch{grid-column:2;grid-row:1;margin:0}.report-hero,.report-hero:not(.published){grid-template-columns:1fr;padding:38px 18px 34px;gap:30px}.report-hero h1,.catalog-hero h1{font-size:40px}.hero-subtitle{font-size:17px}.edition-mark{border-left:0;border-top:4px solid var(--ink);padding:12px 0}.report-meta div{grid-template-columns:105px 1fr}.empty-report{margin:28px 18px 58px;padding:25px 0;grid-template-columns:1fr}.empty-report .section-number{grid-row:auto}.empty-report h2{font-size:29px}.health-band{padding:28px 18px}.health-grid{grid-template-columns:1fr 1fr}.lane-grid{padding:34px 18px 48px}.lane-heading h2{font-size:25px}.event{grid-template-columns:34px minmax(0,1fr)}.event-title{font-size:20px}.event-facts{grid-template-columns:1fr}.source-block li{grid-template-columns:1fr}.source-block time{text-align:left}.archive-section{padding:20px 18px 55px}.archive-list a{grid-template-columns:1fr;gap:3px}.catalog-hero{padding:38px 18px 32px}.catalog-metrics{grid-template-columns:1fr 1fr}.catalog-metrics>div:nth-child(2){border-right:0}.catalog-content{padding:25px 18px 55px}.pack-strip{grid-template-columns:1fr 1fr}.catalog-controls{position:static;grid-template-columns:1fr}.source-grid{grid-template-columns:1fr}.site-footer{padding:25px 18px}}
 @media(max-width:720px){.event-title{max-width:100%;overflow-wrap:anywhere;word-break:break-all}}
+[hidden]{display:none!important}.report-freshness{padding:18px max(24px,4vw);background:var(--amber-soft);border-bottom:2px solid var(--amber);overflow-wrap:anywhere}.report-freshness strong{color:var(--amber)}.report-freshness p{margin:5px 0;font-size:14px}.report-freshness[data-freshness="stale"]{background:var(--red-soft);border-color:var(--red)}.report-freshness[data-freshness="stale"] strong{color:var(--red)}#report-age{font-weight:700}.report-filters{display:grid;grid-template-columns:minmax(200px,2fr) repeat(3,minmax(0,1fr)) auto;gap:12px;align-items:end;padding:24px max(24px,4vw);border-bottom:1px solid var(--line)}.report-filters label{min-width:0}.report-filters label span{display:block;font-size:12px;font-weight:700;margin-bottom:6px}.report-filters input,.report-filters select{width:100%;min-width:0;min-height:44px;padding:8px;border:1px solid #aeb8b3;background:var(--surface);color:var(--ink);font:inherit;font-size:16px}.report-filters button{cursor:pointer;font:inherit;font-size:14px;white-space:normal}.report-filters p{grid-column:1/-1;margin:0;overflow-wrap:anywhere}#report-results{color:var(--muted);font-size:13px}.event{scroll-margin-top:120px}
+@media(max-width:1100px){.report-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.report-filters button{justify-self:start}}
+@media(max-width:720px){.report-freshness,.report-filters{padding:18px}.report-filters{grid-template-columns:minmax(0,1fr)}.report-filters button{width:100%}.event{scroll-margin-top:16px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+"""
+
+REPORT_JS = r"""
+(() => {
+  const freshness = document.querySelector('.report-freshness');
+  const age = document.querySelector('#report-age');
+  if (freshness && age) {
+    const refreshAge = () => {
+      const generated = Date.parse(freshness.dataset.generatedAt);
+      const elapsed = Date.now() - generated;
+      if (!Number.isFinite(generated) || elapsed < 0) return;
+      const days = Math.floor(elapsed / 86400000);
+      const stale = elapsed > Number(freshness.dataset.staleDays) * 86400000;
+      freshness.dataset.freshness = stale ? 'stale' : 'recent';
+      age.textContent = (stale ? freshness.dataset.stale : freshness.dataset.recent).replace('{days}', String(days));
+    };
+    refreshAge();
+    setInterval(refreshAge, 60000);
+    document.addEventListener('visibilitychange', refreshAge);
+    window.addEventListener('pageshow', refreshAge);
+  }
+  const form = document.querySelector('.report-filters');
+  const search = document.querySelector('#report-search');
+  const vertical = document.querySelector('#report-vertical');
+  const action = document.querySelector('#report-action');
+  const priority = document.querySelector('#report-priority');
+  const results = document.querySelector('#report-results');
+  const empty = document.querySelector('#report-empty');
+  if (!form || !search || !vertical || !action || !priority || !results || !empty) return;
+  const cards = [...document.querySelectorAll('.event')].map(card => ({
+    node: card,
+    search: card.dataset.search.toLowerCase(),
+    verticals: JSON.parse(card.dataset.verticals),
+  }));
+  const apply = () => {
+    const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const laneCounts = {};
+    let visible = 0;
+    cards.forEach(({node, search: haystack, verticals}) => {
+      node.hidden = Boolean(
+        !words.every(word => haystack.includes(word)) ||
+        (vertical.value && !verticals.includes(vertical.value)) ||
+        (action.value && node.dataset.action !== action.value) ||
+        (priority.value && node.dataset.priority !== priority.value)
+      );
+      if (!node.hidden) {
+        visible += 1;
+        laneCounts[node.dataset.lane] = (laneCounts[node.dataset.lane] || 0) + 1;
+      }
+    });
+    results.textContent = results.dataset.template.replace('{count}', String(visible)).replace('{total}', String(cards.length));
+    empty.hidden = visible !== 0;
+    document.querySelectorAll('[data-lane-count]').forEach(node => {
+      node.textContent = String(laneCounts[node.dataset.laneCount] || 0).padStart(2, '0');
+    });
+    document.querySelectorAll('[data-lane-empty]').forEach(node => {
+      node.hidden = Boolean(laneCounts[node.dataset.laneEmpty]);
+    });
+  };
+  search.addEventListener('input', apply);
+  [vertical, action, priority].forEach(control => control.addEventListener('change', apply));
+  form.addEventListener('submit', event => event.preventDefault());
+  form.addEventListener('reset', event => {
+    event.preventDefault();
+    [search, vertical, action, priority].forEach(control => { control.value = ''; });
+    apply();
+    search.focus();
+  });
+  form.hidden = false;
+  apply();
+})();
 """
 
 CATALOG_JS = r"""
@@ -1204,12 +1344,14 @@ def capture_page(url: str, path: Path, width: int, height: int) -> None:
     validate_png(path, width, height)
 
 
-def render_social_preview(path: Path) -> None:
+def render_social_preview(path: Path, source_count: int | None = None) -> None:
+    if source_count is None:
+        source_count = len(load_source_catalog(PACK_DIR)[1])
     """Render a factual 1280x640 preview; no report event data is used."""
 
     document = """<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
 *{box-sizing:border-box}html,body{margin:0;width:1280px;height:640px;overflow:hidden}body{font-family:Arial,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;background:#f3f5f4;color:#18222b;border-top:10px solid #1557a6;display:grid;grid-template-columns:410px 870px;letter-spacing:0}.rail{height:630px;background:#18222b;color:#fff;padding:48px 60px}.radar{width:150px;height:150px;position:relative;margin-bottom:34px}.ring{position:absolute;border:3px solid #7891a3;border-radius:50%;inset:0}.ring.two{inset:24px;border-color:#93a8b6}.ring.three{inset:49px;border-color:#b4c2ca}.beam{position:absolute;width:94px;height:4px;background:#fff;left:75px;top:74px;transform:rotate(-39deg);transform-origin:left center}.dot{position:absolute;width:18px;height:18px;background:#f1b84b;border-radius:50%;right:-1px;top:22px}.center{position:absolute;width:14px;height:14px;background:#fff;border-radius:50%;left:68px;top:68px}.rail h1{font-size:50px;line-height:1.12;margin:0}.version{margin-top:20px;color:#afc0ca;font-size:16px;font-weight:800}.rail hr{border:0;border-top:1px solid #4e5b65;margin:34px 0 20px}.facts{display:grid;gap:8px;font-size:15px;font-weight:800}.content{height:630px;padding:48px 60px}.kicker{color:#1557a6;font-size:18px;font-weight:900}.content h2{font-size:46px;line-height:1.1;margin:17px 0 8px}.deck{font-size:21px;color:#59666f;margin:0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:26px 48px;margin-top:47px}.cell{height:120px;border-top:2px solid #cbd2cf;border-left:8px solid var(--accent);padding:13px 20px}.metric{display:block;font-size:36px;font-weight:900;line-height:1}.caption{display:block;margin-top:15px;color:#59666f;font-size:14px;font-weight:800}.formats{border-top:2px solid #cbd2cf;margin-top:28px;padding-top:20px;font-size:18px;font-weight:900}.mit{float:right;color:#1557a6;font-size:13px;margin-top:6px}
-</style></head><body><aside class="rail"><div class="radar"><div class="ring"></div><div class="ring two"></div><div class="ring three"></div><div class="beam"></div><div class="dot"></div><div class="center"></div></div><h1>LOYALTY<br>RADAR</h1><div class="version">v0.1.2 · PUBLIC BETA</div><hr><div class="facts"><span>SOURCE-BACKED</span><span>BILINGUAL</span><span>NO TELEMETRY</span></div></aside><main class="content"><div class="kicker">PUBLIC LOYALTY INTELLIGENCE / 公开忠诚计划情报</div><h2>Evidence first.</h2><p class="deck">From public signals to a reviewed, traceable brief.</p><section class="grid"><div class="cell" style="--accent:#1557a6"><span class="metric">59</span><span class="caption">SOURCE CATALOG / 59 个来源</span></div><div class="cell" style="--accent:#176c57"><span class="metric">14</span><span class="caption">DAY EVIDENCE WINDOW / 14 天窗口</span></div><div class="cell" style="--accent:#b64b40"><span class="metric">01</span><span class="caption">MEMBER RADAR / C 端玩法</span></div><div class="cell" style="--accent:#18222b"><span class="metric">02</span><span class="caption">ECOSYSTEM RADAR / 忠诚计划生态</span></div></section><div class="formats">CODEX PLUGIN · AGENT SKILL · PYTHON CLI <span class="mit">MIT</span></div></main></body></html>"""
+</style></head><body><aside class="rail"><div class="radar"><div class="ring"></div><div class="ring two"></div><div class="ring three"></div><div class="beam"></div><div class="dot"></div><div class="center"></div></div><h1>LOYALTY<br>RADAR</h1><div class="version">v0.2.0 · PUBLIC BETA</div><hr><div class="facts"><span>SOURCE-BACKED</span><span>ENGLISH FIRST</span><span>NO TELEMETRY</span></div></aside><main class="content"><div class="kicker">PUBLIC LOYALTY INTELLIGENCE / 公开忠诚计划情报</div><h2>Evidence first.</h2><p class="deck">From public signals to a reviewed, traceable brief.</p><section class="grid"><div class="cell" style="--accent:#1557a6"><span class="metric">SOURCE_COUNT</span><span class="caption">SOURCE CATALOG / SOURCE_COUNT 个来源</span></div><div class="cell" style="--accent:#176c57"><span class="metric">14</span><span class="caption">DAY EVIDENCE WINDOW / 14 天窗口</span></div><div class="cell" style="--accent:#b64b40"><span class="metric">01</span><span class="caption">MEMBER RADAR / C 端玩法</span></div><div class="cell" style="--accent:#18222b"><span class="metric">02</span><span class="caption">ECOSYSTEM RADAR / 忠诚计划生态</span></div></section><div class="formats">CODEX PLUGIN · AGENT SKILL · PYTHON CLI <span class="mit">MIT</span></div></main></body></html>""".replace("SOURCE_COUNT", str(source_count))
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="loyalty-radar-social-") as directory:
         temporary = Path(directory)
@@ -1235,8 +1377,8 @@ def render_release_assets(pack_dir: Path) -> None:
         empty_reports = temporary / "empty-public-briefs"
         empty_reports.mkdir()
         report_count, source_count = build(site, empty_reports, pack_dir)
-        if report_count != 0 or source_count != 59:
-            raise ValueError("Release screenshots require a truthful empty state and the real 59-source catalog")
+        if report_count != 0 or source_count != len(load_source_catalog(pack_dir)[1]):
+            raise ValueError("Release screenshots require an empty state and the configured source catalog")
         for name, relative_page, width, height in captures:
             capture_page((site / relative_page).as_uri(), ASSET_DIR / name, width, height)
 
@@ -1261,6 +1403,7 @@ def prepare_output(site: Path) -> None:
     (site / ".nojekyll").write_text("", encoding="ascii")
     (site / "assets" / "site.css").write_text(SITE_CSS.strip() + "\n", encoding="utf-8")
     (site / "assets" / "catalog.js").write_text(CATALOG_JS.strip() + "\n", encoding="utf-8")
+    (site / "assets" / "report.js").write_text(REPORT_JS.strip() + "\n", encoding="utf-8")
     for name in ("icon-128.png", "social-preview.png"):
         source = ASSET_DIR / name
         if not source.is_file():
@@ -1283,7 +1426,8 @@ def build(site: Path, report_dir: Path, pack_dir: Path) -> tuple[int, int]:
         pages.append(latest_page(locale, reports, site))
         pages.append(catalog_page(locale, packs, sources, site, site / locale / "sources" / "index.html"))
         for report in reports:
-            pages.append(report_page(report, reports, locale, site))
+            if locale in report.locales:
+                pages.append(report_page(report, reports, locale, site))
     # /sources/ remains a direct, useful catalog URL while locale-prefixed routes
     # provide symmetrical navigation for the bilingual site.
     pages.append(catalog_page("en", packs, sources, site, site / "sources" / "index.html"))
@@ -1308,11 +1452,11 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     if args.render_social_preview:
-        render_social_preview(args.render_social_preview.resolve())
+        render_social_preview(args.render_social_preview.resolve(), len(load_source_catalog(args.source_packs)[1]))
         print(f"Rendered factual 1280x640 social preview: {args.render_social_preview}")
     report_count, source_count = build(args.site.resolve(), args.reports.resolve(), args.source_packs.resolve())
     state = f"{report_count} approved report(s)" if report_count else "truthful empty report state"
-    print(f"Built bilingual report-first Pages with {state} and {source_count} configured sources.")
+    print(f"Built English-first report Pages with {state} and {source_count} configured sources.")
     return 0
 
 

@@ -587,8 +587,8 @@ def build_snapshot(
     )
     baseline = int(state.get("star_baseline") or 0)
     stars_gained = current_stars - baseline if launch_at else 0
-    day = max(0, min(30, (now.date() - launch_at.date()).days)) if launch_at else None
-    expected = round(50 * (day or 0) / 30, 1) if day is not None else 0.0
+    day = max(0, (now.date() - launch_at.date()).days) if launch_at else None
+    expected = round(50 * min(day or 0, 30) / 30, 1) if day is not None else 0.0
 
     release_rows = payload.get("releases") or []
     release_downloads = {
@@ -616,6 +616,10 @@ def build_snapshot(
         "reason": "CI clones cannot be separated reliably, so the clones endpoint is never requested.",
     }
     view_totals = traffic.get("views") if isinstance(traffic.get("views"), dict) else {}
+    views_available = view_totals.get("status") != "unavailable" and all(
+        isinstance(view_totals.get(key), int) and view_totals[key] >= 0
+        for key in ("count", "uniques")
+    )
     popular_paths = traffic.get("popular_paths") if isinstance(traffic.get("popular_paths"), list) else []
     report_paths = [
         row
@@ -626,13 +630,17 @@ def build_snapshot(
         )
     ]
     referrers = traffic.get("popular_referrers") if isinstance(traffic.get("popular_referrers"), list) else []
+    # Popular paths cover a limited sample of repository URLs, not Pages traffic.
+    path_views_available = bool(report_paths) and all(
+        isinstance(row.get("count"), int) and row["count"] >= 0 for row in report_paths
+    )
     snapshot = {
         "schema": SNAPSHOT_SCHEMA,
         "generated_at": now.isoformat(),
         "repository": repository_name,
         "campaign": {
             "tag": CAMPAIGN_TAG,
-            "status": "active" if launch_at else "prelaunch",
+            "status": ("post_campaign" if day is not None and day > 30 else "active") if launch_at else "prelaunch",
             "launch_at": launch_at.isoformat() if launch_at else None,
             "day": day,
             "target_days": 30,
@@ -658,13 +666,21 @@ def build_snapshot(
                     "logins": external_contributors,
                 },
                 "traffic_views": {
-                    "status": traffic.get("status", "unavailable"),
-                    "count": view_totals.get("count"),
-                    "uniques": view_totals.get("uniques"),
+                    "status": "available" if views_available else "unavailable",
+                    "count": view_totals.get("count") if views_available else None,
+                    "uniques": view_totals.get("uniques") if views_available else None,
                 },
                 "report_pages": {
-                    "views": sum(int(row.get("count") or 0) for row in report_paths),
-                    "uniques": sum(int(row.get("uniques") or 0) for row in report_paths),
+                    "status": "unavailable",
+                    "scope": "github_pages",
+                    "reason": "GitHub repository traffic does not measure GitHub Pages visits.",
+                    "views": None,
+                    "uniques": None,
+                },
+                "repository_report_paths": {
+                    "status": "available" if path_views_available else "unavailable",
+                    "scope": "repository_popular_paths_sample",
+                    "views": sum(row["count"] for row in report_paths) if path_views_available else None,
                     "paths": report_paths[:10],
                 },
                 "popular_referrers": [
@@ -718,12 +734,25 @@ def _progress(value: int, target: int) -> str:
     return f"{value}/{target} ({min(100, round(value * 100 / target))}%)"
 
 
+def metric_value(value: Any) -> str:
+    return "unavailable" if value is None else str(value)
+
+
+def campaign_status(campaign: dict[str, Any]) -> str:
+    day = campaign.get("day")
+    if day is None:
+        return f"Pre-launch: waiting for {CAMPAIGN_TAG}"
+    if day > 30:
+        return f"{day} days since launch; 30-day campaign ended"
+    return f"Day {day} of 30"
+
+
 def render_tracking_section(snapshot: dict[str, Any], state: dict[str, Any]) -> str:
     metrics = snapshot["metrics"]
     campaign = snapshot["campaign"]
     stars = metrics["stars"]
     auxiliary = metrics["auxiliary"]
-    report_uniques = auxiliary["report_pages"].get("uniques")
+    report_path_views = auxiliary["repository_report_paths"].get("views")
     traffic_uniques = auxiliary["traffic_views"].get("uniques")
     referrers = ", ".join(
         f"{row.get('referrer')} ({row.get('uniques')} unique)"
@@ -731,11 +760,7 @@ def render_tracking_section(snapshot: dict[str, Any], state: dict[str, Any]) -> 
         if row.get("referrer")
     ) or "unavailable"
     warnings = snapshot["health"].get("warnings") or []
-    status = (
-        f"Day {campaign['day']} of 30"
-        if campaign.get("day") is not None
-        else f"Pre-launch: waiting for {CAMPAIGN_TAG}"
-    )
+    status = campaign_status(campaign)
     warning_lines = "\n".join(f"- {value}" for value in warnings) or "- None"
     machine_state = json.dumps(state, ensure_ascii=True, separators=(",", ":"))
     return "\n".join(
@@ -755,9 +780,11 @@ def render_tracking_section(snapshot: dict[str, Any], state: dict[str, Any]) -> 
             f"| Forks (secondary) | {auxiliary['forks']} | Observe only |",
             f"| External contributors (secondary) | {auxiliary['external_contributors']['count']} | Observe only |",
             f"| Repository unique views (best effort) | {traffic_uniques if traffic_uniques is not None else 'unavailable'} | Observe only |",
-            f"| Public report page unique views (best effort) | {report_uniques if report_uniques is not None else 'unavailable'} | Observe only |",
+            f"| Repository report-path views (popular-path sample, not GitHub Pages) | {metric_value(report_path_views)} | Observe only |",
+            "| GitHub Pages visits | unavailable (not collected) | Observe only |",
             "",
             f"Linear 50-Star pace for today: **{stars['linear_target_today']}**. CI clones are excluded from all primary metrics.",
+            "Repository traffic covers GitHub's recent reporting window, not campaign totals. Popular paths are a limited sample; missing paths do not imply zero visits and per-path unique counts are not added together.",
             f"Popular referrers (best effort): {referrers}.",
             "",
             "### Workflow health warnings",
@@ -788,13 +815,15 @@ def render_weekly_comment(snapshot: dict[str, Any], week: str) -> str:
             f"{WEEK_MARKER_PREFIX}{week} -->",
             f"## Weekly growth snapshot · {week}",
             "",
+            campaign_status(snapshot["campaign"]),
             f"- Net new stars: **{stars['gained']}** (50 target, 100 stretch)",
             f"- Confirmed external installs: **{metrics['confirmed_external_installs']['count']} / 10**",
             f"- Valid external feedback: **{metrics['valid_external_feedback']['count']} / 5**",
             f"- Accepted external source contributions: **{metrics['external_source_contributions']['count']} / 2**",
             f"- Release downloads (secondary): **{metrics['release_downloads']['total']}**",
             f"- Forks / external contributors (secondary): **{auxiliary['forks']} / {auxiliary['external_contributors']['count']}**",
-            f"- Public report page unique views (best effort): **{auxiliary['report_pages']['uniques']}**",
+            f"- Repository report-path views (popular-path sample, not GitHub Pages): **{metric_value(auxiliary['repository_report_paths']['views'])}**",
+            "- GitHub Pages visits: **unavailable (not collected)**",
             "",
             f"Immutable snapshot generated at `{snapshot['generated_at']}`.",
         ]
@@ -879,13 +908,14 @@ def write_summary(path: Path, snapshot: dict[str, Any]) -> None:
     lines = [
         "## Loyalty Radar growth metrics",
         "",
-        f"- Campaign: {snapshot['campaign']['status']} ({snapshot['campaign'].get('day')})",
+        f"- Campaign: {campaign_status(snapshot['campaign'])}",
         f"- Net new stars: {metrics['stars']['gained']}",
         f"- Confirmed external installs: {metrics['confirmed_external_installs']['count']}",
         f"- Valid external feedback: {metrics['valid_external_feedback']['count']}",
         f"- Accepted source contributions: {metrics['external_source_contributions']['count']}",
         f"- Forks / external contributors (secondary): {metrics['auxiliary']['forks']} / {metrics['auxiliary']['external_contributors']['count']}",
-        f"- Public report page unique views (best effort): {metrics['auxiliary']['report_pages']['uniques']}",
+        f"- Repository report-path views (popular-path sample, not GitHub Pages): {metric_value(metrics['auxiliary']['repository_report_paths']['views'])}",
+        "- GitHub Pages visits: unavailable (not collected)",
         "- Clone traffic is excluded because CI clones cannot be separated reliably.",
     ]
     path.parent.mkdir(parents=True, exist_ok=True)

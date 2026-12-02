@@ -15,8 +15,9 @@ from urllib.parse import urlparse
 from . import __version__
 from .clustering import items_represent_same_event
 from .engine import IntelItem, extract_metric_snippets, parse_datetime
-from .i18n import load_catalog
+from .i18n import is_english_source, load_catalog
 from .sources import combine_packs
+from .translation import _is_target_language
 
 PUBLIC_REPORT_SCHEMA_ID = "loyalty-radar-public-report/v1"
 PUBLIC_POLICY = "public"
@@ -79,6 +80,29 @@ def _text(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def _report_locales(payload: dict[str, Any], issues: list[str]) -> tuple[str, ...]:
+    declared = payload.get("locales")
+    if declared is None:
+        # Pre-English-first reports did not declare locales at the root.
+        present: set[str] = set()
+        health = payload.get("translation_health")
+        if isinstance(health, dict):
+            present.update(health)
+        if isinstance(payload.get("items"), list):
+            for row in payload["items"]:
+                if isinstance(row, dict) and isinstance(row.get("localized"), dict):
+                    present.update(row["localized"])
+        declared = [locale for locale in PUBLIC_LOCALES if locale == "en" or locale in present]
+    if (
+        not isinstance(declared, list) or "en" not in declared
+        or any(not isinstance(locale, str) or locale not in PUBLIC_LOCALES for locale in declared)
+        or len(set(declared)) != len(declared)
+    ):
+        issues.append("locales must be unique supported locales and must include en")
+        return ("en",)
+    return tuple(declared)
+
+
 def _find_forbidden_text(value: Any, location: str = "report") -> list[str]:
     issues: list[str] = []
     if isinstance(value, dict):
@@ -122,6 +146,13 @@ def _source_scope(payload: dict[str, Any], issues: list[str]) -> _SourceScope:
     except (FileNotFoundError, ValueError) as exc:
         issues.append(f"source catalog cannot be resolved: {exc}")
         return _SourceScope((), (), ())
+
+    source_language = payload.get("source_language")
+    if source_language is not None:
+        if source_language != "en":
+            issues.append("source_language must be en when declared")
+        else:
+            configured = [source for source in configured if is_english_source(source)]
 
     requested_ids = _strings(payload.get("source_filter"))
     if requested_ids:
@@ -315,7 +346,7 @@ def _localized_title(row: dict[str, Any], locale: str) -> str:
     if not isinstance(current, dict):
         return ""
     title = _text(current.get("title"))
-    return "" if title in _FAILED_TRANSLATION_VALUES else title
+    return "" if title in _FAILED_TRANSLATION_VALUES or not _is_target_language(title, locale) else title
 
 
 def _metric_identity(value: str) -> tuple[str, str]:
@@ -392,11 +423,11 @@ def _dedupe_metrics(values: list[str], limit: int = 4) -> list[str]:
     return [value for value, _identity, _category in selected]
 
 
-def _public_metrics(row: dict[str, Any]) -> list[str]:
+def _public_metrics(row: dict[str, Any], locales: tuple[str, ...] = PUBLIC_LOCALES) -> list[str]:
     original = row.get("original") if isinstance(row.get("original"), dict) else {}
     localized = row.get("localized") if isinstance(row.get("localized"), dict) else {}
     trusted_parts = [_text(original.get("title")), _text(original.get("summary"))]
-    for locale in PUBLIC_LOCALES:
+    for locale in locales:
         visible = localized.get(locale) if isinstance(localized.get(locale), dict) else {}
         trusted_parts.append(_text(visible.get("title")))
     evidence = row.get("evidence") if isinstance(row.get("evidence"), list) else []
@@ -483,7 +514,8 @@ def _structured_visible_text(
 
 
 def _public_event(
-    row: dict[str, Any], known_ids: set[str], index: int, issues: list[str]
+    row: dict[str, Any], known_ids: set[str], index: int, issues: list[str],
+    locales: tuple[str, ...],
 ) -> dict[str, Any]:
     event_id = _text(row.get("event_id"))
     if not event_id or re.search(r"\s", event_id):
@@ -494,10 +526,10 @@ def _public_event(
     raw_published_at = _text(row.get("published_at"))
     published_at = raw_published_at if _valid_timestamp(raw_published_at) else None
     taxonomy = _taxonomy(row)
-    metrics = _public_metrics(row)
+    metrics = _public_metrics(row, locales)
     localized: dict[str, dict[str, str]] = {}
     source_count = len({ref["source_id"] for ref in refs})
-    for locale in PUBLIC_LOCALES:
+    for locale in locales:
         title = _localized_title(row, locale)
         summary, why = _structured_visible_text(
             locale, taxonomy, metrics, published_at, source_count
@@ -520,10 +552,10 @@ def _public_event(
 
 
 def _validate_language_completeness(
-    public_rows: list[dict[str, Any]], issues: list[str]
+    public_rows: list[dict[str, Any]], issues: list[str], locales: tuple[str, ...] = PUBLIC_LOCALES,
 ) -> None:
     for index, public in enumerate(public_rows):
-        for locale in PUBLIC_LOCALES:
+        for locale in locales:
             visible = public["localized"][locale]
             missing = [
                 field
@@ -578,6 +610,13 @@ def audit_public_report(
         issues.append("generated_at must be a valid timestamp")
 
     scope = _source_scope(payload, issues)
+    locales = _report_locales(payload, issues)
+    translation_health = payload.get("translation_health")
+    if isinstance(translation_health, dict):
+        for locale in locales:
+            language_health = translation_health.get(locale)
+            if isinstance(language_health, dict) and language_health.get("failed"):
+                issues.append(f"declared locale {locale} has failed translations")
     health = _health_aggregates(payload, scope, issues)
     raw_items = payload.get("items")
     if not isinstance(raw_items, list):
@@ -595,9 +634,9 @@ def audit_public_report(
     duplicate_health = _duplicate_aggregates(rows, issues)
     known_ids = {str(source.get("id")) for source in scope.configured}
     public_items = [
-        _public_event(row, known_ids, index, issues) for index, row in enumerate(rows)
+        _public_event(row, known_ids, index, issues, locales) for index, row in enumerate(rows)
     ]
-    _validate_language_completeness(public_items, issues)
+    _validate_language_completeness(public_items, issues, locales)
     _validate_top_events(rows, issues)
 
     audit_timestamp = audited_at or dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat()
@@ -616,7 +655,7 @@ def audit_public_report(
             "future_watch_days": int(payload.get("future_watch_days") or 60),
             "timezone": _text(payload.get("timezone")) or "UTC",
             "source_packs": _strings(payload.get("source_packs")),
-            "locales": list(PUBLIC_LOCALES),
+            "locales": list(locales),
             "event_count": len(public_items),
         },
         "items": public_items,

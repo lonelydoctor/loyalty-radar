@@ -1,0 +1,37 @@
+topics:
+  promotion:
+    label: Promotions and points offers
+    terms: [promotion, bonus points, double points, triple points, buy points, hotel offer, sale]
+    next_step: Check registration, eligible rates and stay dates at the original offer.
+  transfer_bonus:
+    label: Transfer bonuses
+    terms: [transfer bonus, transfer points, transfer miles, conversion bonus, transfer ratio]
+    next_step: Check the transfer terms and actual award availability before moving points.
+  award_space:
+    label: Award availability and sweet spots
+    terms: [award availability, award space, award seats, saver award, redemption, sweet spot]
+    next_step: Search the program directly for your route, dates and passenger count.
+  fare_deal:
+    label: Flight and hotel price deals
+    terms: [fare sale, flight deal, hotel deal, business class deal, round trip, roundtrip, cheap flights]
+    next_step: Check the live price, origin, cabin, travel dates and cancellation terms.
+  mistake_fare:
+    label: Suspected mistake fares and pricing errors
+    terms: [mistake fare, error fare, pricing error, mistake rate, error rate, mispriced]
+    next_step: Treat this as an unconfirmed price report; verify current pricing and ticket status.
+  status_match:
+    label: Status matches and challenges
+    terms: [status match, status challenge, fast track, fast-track, elite status]
+    next_step: Check your eligibility, registration deadline and qualifying activity.
+  program_change:
+    label: Program and partner changes
+    terms: [program changes, new benefits, award chart, devaluation, benefit changes, milestone rewards, new partner, partnership, qualification, surcharge, new route, schedule extension]
+    next_step: Read the official effective date and which bookings or members are affected.
+  lounge:
+    label: Lounges and airport benefits
+    terms: [lounge, priority pass, guest access, fast track security, lounge access]
+    next_step: Check access rules for your airport, terminal, operating carrier and guests.
+  disruption:
+    label: Operational issues and member datapoints
+    terms: [outage, cancellation, cancelled, strike, refund, missing points, clawback, downgrade, compensation]
+    next_step: Check the current official notice; a member report does not establish a universal rule.

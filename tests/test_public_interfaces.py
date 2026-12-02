@@ -167,14 +167,14 @@ def fixture_report() -> dict:
 
 
 class PublicWeeklyPresetTests(unittest.TestCase):
-    def test_default_public_weekly_policy_is_bilingual_and_non_personal(self) -> None:
+    def test_default_public_weekly_policy_is_english_and_non_personal(self) -> None:
         args = cli.build_parser().parse_args(["run", "--preset", "public-weekly"])
         effective = cli._effective_run_args(args)
         self.assertEqual(effective.mode, "weekly")
         self.assertEqual(effective.focus, "all")
         self.assertEqual(effective.hours, 336)
         self.assertEqual(effective.timezone, "UTC")
-        self.assertEqual(effective.locale, ["en", "zh-CN"])
+        self.assertEqual(effective.locale, ["en"])
         self.assertEqual(effective.source_pack, list(PUBLIC_WEEKLY_SOURCE_PACKS))
         self.assertFalse(effective.quiet)
         self.assertEqual(Path(effective.profile), resolve_public_weekly_profile())
