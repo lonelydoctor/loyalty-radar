@@ -1,4 +1,4 @@
 interface:
   display_name: "Loyalty Radar"
-  short_description: "Prioritize public loyalty offers, risks, and ecosystem signals."
-  default_prompt: "Run Loyalty Radar for the past two weeks, track future dates mentioned within the next 60 days, cluster repeated evidence into events, prioritize member actions and global ecosystem risks, use my configured locale, and return the infographic plus the interactive report and audit JSON."
+  short_description: "Find relevant points, miles and hotel offers with source links."
+  default_prompt: "Use Loyalty Radar to review the past two weeks against my stated travel plans and loyalty profile. Show up to three relevant next steps with dated source links, eligibility conditions and uncertainties, plus a short watchlist. Do not treat mentioned dates as verified deadlines or ended offers as actionable. Return the infographic, interactive report and audit JSON in my configured language."

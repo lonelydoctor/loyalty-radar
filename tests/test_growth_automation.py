@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -234,7 +235,7 @@ def test_authoritative_public_report_builds_bilingual_pages(tmp_path: Path) -> N
     )
 
     assert report_count == 1
-    assert source_count == 59
+    assert source_count == len(public_site.load_source_catalog(public_site.PACK_DIR)[1])
     en = (site / "en" / "index.html").read_text(encoding="utf-8")
     zh = (site / "zh-CN" / "index.html").read_text(encoding="utf-8")
     assert "Chase transfer bonus ends July 31" in en
@@ -243,6 +244,11 @@ def test_authoritative_public_report_builds_bilingual_pages(tmp_path: Path) -> N
     assert 'data-health="duplicate_events"><strong>0</strong>' in en
     assert "https://frequentmiler.com/offer-1" in en
     assert not list(site.rglob("*.json"))
+    checked = subprocess.run(
+        [sys.executable, str(ROOT / ".github/scripts/validate_pages.py"), str(site)],
+        text=True, capture_output=True,
+    )
+    assert checked.returncode == 0, checked.stderr
 
 
 def test_public_site_rejects_lane_taxonomy_mismatch(tmp_path: Path) -> None:
@@ -313,10 +319,58 @@ def test_growth_snapshot_uses_release_date_and_excludes_traffic() -> None:
     assert snapshot["metrics"]["confirmed_external_installs"]["count"] == 1
     assert snapshot["metrics"]["auxiliary"]["forks"] == 3
     assert snapshot["metrics"]["auxiliary"]["external_contributors"]["logins"] == ["alice"]
-    assert snapshot["metrics"]["auxiliary"]["report_pages"]["uniques"] == 5
+    assert snapshot["metrics"]["auxiliary"]["report_pages"]["uniques"] is None
+    assert snapshot["metrics"]["auxiliary"]["repository_report_paths"]["views"] == 8
     assert snapshot["metrics"]["auxiliary"]["popular_referrers"][0]["referrer"] == "news.ycombinator.com"
     assert snapshot["health"]["traffic"]["clones"]["status"] == "excluded"
     assert len(state["history"]) == 1
+
+
+@pytest.mark.parametrize("traffic", [None, {"status": "partial", "views": {"status": "unavailable"}, "popular_paths": {"status": "unavailable"}}])
+def test_unavailable_traffic_is_never_reported_as_zero(traffic, tmp_path: Path) -> None:
+    snapshot, state = growth.build_snapshot(
+        {"traffic": traffic}, repository_name="lonelydoctor/loyalty-radar",
+        now=dt.datetime(2026, 12, 2, tzinfo=dt.UTC),
+    )
+    auxiliary = snapshot["metrics"]["auxiliary"]
+    assert auxiliary["report_pages"]["uniques"] is None
+    assert auxiliary["repository_report_paths"]["views"] is None
+    assert auxiliary["traffic_views"]["status"] == "unavailable"
+    summary = tmp_path / "summary.md"
+    growth.write_summary(summary, snapshot)
+    for text in (growth.render_tracking_section(snapshot, state), growth.render_weekly_comment(snapshot, "2026-W49"), summary.read_text()):
+        assert "GitHub Pages visits" in text
+        assert "unavailable" in text
+        assert "Public report page unique views" not in text
+        assert "None" not in text.replace("- None", "").replace("(None)", "")
+
+
+def test_traffic_zero_is_known_and_path_uniques_are_not_site_visitors() -> None:
+    snapshot, state = growth.build_snapshot(
+        {"traffic": {"status": "partial", "views": {"count": 0, "uniques": 0},
+                     "popular_paths": [{"path": "/public-briefs/a", "count": 3, "uniques": 2},
+                                       {"path": "/public-briefs/b", "count": 4, "uniques": 2}]}},
+        repository_name="lonelydoctor/loyalty-radar", now=dt.datetime(2026, 12, 2, tzinfo=dt.UTC),
+    )
+    auxiliary = snapshot["metrics"]["auxiliary"]
+    assert auxiliary["traffic_views"] == {"status": "available", "count": 0, "uniques": 0}
+    assert auxiliary["report_pages"]["uniques"] is None
+    assert auxiliary["repository_report_paths"]["views"] == 7
+    assert "uniques" not in auxiliary["repository_report_paths"]
+    assert "not GitHub Pages" in growth.render_tracking_section(snapshot, state)
+
+
+def test_campaign_keeps_elapsed_days_after_30_day_target() -> None:
+    snapshot, state = growth.build_snapshot(
+        {"releases": [{"tag_name": "v0.1.2", "published_at": "2026-07-20T00:00:00Z"}]},
+        repository_name="lonelydoctor/loyalty-radar", now=dt.datetime(2026, 12, 2, tzinfo=dt.UTC),
+    )
+    assert snapshot["campaign"]["day"] == 135
+    assert snapshot["campaign"]["status"] == "post_campaign"
+    assert snapshot["metrics"]["stars"]["linear_target_today"] == 50
+    text = growth.render_tracking_section(snapshot, state)
+    assert "135 days since launch" in text
+    assert "Day 30 of 30" not in text
 
 
 def test_net_new_stars_can_be_negative_and_milestone_is_resolvable() -> None:

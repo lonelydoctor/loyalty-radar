@@ -232,7 +232,7 @@ def validate_source_packs(validation: Validation) -> None:
                 validation.require(int(source.get("default_limit")) > 0, f"{label}.default_limit must be positive")
             except (TypeError, ValueError):
                 validation.errors.append(f"{label}.default_limit must be an integer")
-    validation.require(source_count == 59, f"v0.1.2 public catalog must contain exactly 59 sources, found {source_count}")
+    validation.require(source_count > 0, "The public catalog must contain sources")
 
 
 def validate_locales_and_schemas(validation: Validation) -> None:

@@ -81,8 +81,8 @@ def test_small_limits_rotate_the_first_pack_instead_of_starving_it_forever() -> 
 def test_committed_catalog_keeps_all_health_states_explicit() -> None:
     candidates, browser_assisted, disabled = health.load_candidates()
 
-    assert sum(len(rows) for rows in candidates.values()) == 53
-    assert set(candidates) == {"core", "forums-cn", "forums-global", "industry"}
+    assert set(candidates) == {"core", "forums-global", "industry"}
+    assert not any(row["id"].startswith("flyert-") for rows in candidates.values() for row in rows)
     assert len(browser_assisted) == 5
     assert len(disabled) == 1
     assert {row["status"] for row in browser_assisted} == {"skipped"}

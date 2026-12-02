@@ -44,7 +44,10 @@ class PageAudit(HTMLParser):
         self.html_lang = ""
         self.h1_count = 0
         self.source_cards = 0
+        self.source_ids: list[str] = []
+        self.catalog_count = ""
         self.event_cards = 0
+        self.event_ids: list[str] = []
         self.event_locales: list[str] = []
         self.event_titles = 0
         self.source_references = 0
@@ -74,8 +77,12 @@ class PageAudit(HTMLParser):
         classes = set(values.get("class", "").split())
         if "source-card" in classes:
             self.source_cards += 1
+            self.source_ids.append(values.get("data-source-id", ""))
+        if "catalog-page" in classes:
+            self.catalog_count = values.get("data-catalog-count", "")
         if "event" in classes:
             self.event_cards += 1
+            self.event_ids.append(values.get("data-event-id", ""))
             self.event_locales.append(values.get("data-event-locale", ""))
         if "event-title" in classes:
             self.event_titles += 1
@@ -158,24 +165,28 @@ def validate_report_page(path: Path, locale: str, errors: list[str], *, allow_em
         errors.append(f"{path}: published report must include exactly one collection-health band")
     if audit.event_cards != audit.event_titles:
         errors.append(f"{path}: every event must display one complete event title")
+    if any(not value for value in audit.event_ids) or len(set(audit.event_ids)) != audit.event_cards:
+        errors.append(f"{path}: event IDs must be present and unique")
     if audit.event_cards and audit.source_references < audit.event_cards:
         errors.append(f"{path}: every event must show at least one linked source reference")
     if any(value != locale for value in audit.event_locales):
         errors.append(f"{path}: event locale markers must match the page locale; fallback is forbidden")
 
 
-def validate_catalog_page(path: Path, locale: str, errors: list[str]) -> None:
+def validate_catalog_page(path: Path, locale: str, errors: list[str], *, expected_source_ids: set[str] | None = None) -> None:
     result = validate_common(path, locale, errors)
     if result is None:
         return
     text, audit = result
-    if audit.source_cards != 59:
-        errors.append(f"{path}: expected exactly 59 source cards, found {audit.source_cards}")
-    expected = "Public 59-source catalog" if locale == "en" else "公开 59 来源目录"
+    if not audit.source_cards or audit.catalog_count != str(audit.source_cards):
+        errors.append(f"{path}: catalog count must match rendered configured sources")
+    if any(not value for value in audit.source_ids) or len(set(audit.source_ids)) != audit.source_cards:
+        errors.append(f"{path}: source IDs must be present and unique")
+    if expected_source_ids is not None and set(audit.source_ids) != expected_source_ids:
+        errors.append(f"{path}: source IDs must match the committed source configuration")
+    expected = f"Public {audit.source_cards}-source catalog" if locale == "en" else f"公开 {audit.source_cards} 来源目录"
     if expected not in text:
         errors.append(f"{path}: localized public source-catalog title is required")
-    if "data-catalog-count=\"59\"" not in text:
-        errors.append(f"{path}: catalog count must be generated from the committed 59-source configuration")
 
 
 def validate_internal_references(site: Path, html_path: Path, errors: list[str]) -> None:
@@ -200,11 +211,20 @@ def validate_internal_references(site: Path, html_path: Path, errors: list[str])
 
 
 def main() -> int:
+    from build_public_site import PACK_DIR, load_source_catalog
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("site", type=Path)
+    parser.add_argument("--source-packs", type=Path, default=PACK_DIR)
     args = parser.parse_args()
     site = args.site.resolve()
     errors: list[str] = []
+    try:
+        _, sources = load_source_catalog(args.source_packs)
+    except (OSError, ValueError) as exc:
+        print(f"Invalid source configuration: {exc}", file=sys.stderr)
+        return 1
+    source_ids = {str(source["id"]) for source in sources}
 
     required_reports = {
         site / "index.html": "en",
@@ -226,7 +246,7 @@ def main() -> int:
             validate_report_page(path, locale, errors, allow_empty=True)
     for path, locale in required_catalogs.items():
         if path.is_file():
-            validate_catalog_page(path, locale, errors)
+            validate_catalog_page(path, locale, errors, expected_source_ids=source_ids)
 
     for locale in ("en", "zh-CN"):
         report_dir = site / locale / "reports"

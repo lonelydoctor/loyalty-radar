@@ -22,6 +22,9 @@ if str(PACKAGE_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(PACKAGE_SCRIPTS))
 
 from loyalty_radar.engine import chrome_executable_path  # noqa: E402
+from loyalty_radar.sources import combine_packs, list_packs  # noqa: E402
+
+EXPECTED_SOURCES = len(combine_packs(pack.pack_id for pack in list_packs())[0])
 
 VIEWPORTS = {
     "desktop": {"width": 1440, "height": 1100},
@@ -126,6 +129,33 @@ def assert_nonblank(path: Path) -> None:
             raise AssertionError(f"Screenshot has too little visible content: {path}")
 
 
+def check_report_controls(page: Page) -> None:
+    cards = page.locator('.event')
+    total = cards.count()
+    if not total:
+        return
+    search = page.locator('#report-search')
+    search.fill('no-such-loyalty-event-281710')
+    assert page.locator('.event:visible').count() == 0
+    assert page.locator('#report-empty').is_visible()
+    reset = page.locator('.report-filters button[type="reset"]')
+    reset.focus()
+    page.keyboard.press('Enter')
+    assert page.locator('.event:visible').count() == total
+    assert search.evaluate('(node) => document.activeElement === node')
+    first = cards.first
+    source = first.locator('.source-ref').first
+    assert source.count() or first.locator('a[href^="http"]').count()
+    values = first.evaluate('(node) => ({vertical: JSON.parse(node.dataset.verticals)[0], action: node.dataset.action, priority: node.dataset.priority, id: node.dataset.eventId})')
+    for key in ('vertical', 'action', 'priority'):
+        if values[key]:
+            page.locator(f'#report-{key}').select_option(values[key])
+    visible_ids = page.locator('.event:visible').evaluate_all('(nodes) => nodes.map(node => node.dataset.eventId)')
+    assert values['id'] in visible_ids
+    reset.click()
+    assert page.locator('.event:visible').count() == total
+
+
 def test_page(
     browser: Browser,
     base_url: str,
@@ -157,6 +187,8 @@ def test_page(
     layout = inspect_layout(page, page_spec["locale"], page_spec["kind"])
     screenshot = output / f"{page_name}-{viewport_name}.png"
     page.screenshot(path=str(screenshot), full_page=True, animations="disabled")
+    if page_spec["kind"] == "report" and viewport_name in {"desktop", "mobile"}:
+        check_report_controls(page)
     context.close()
 
     failures: list[str] = []
@@ -181,8 +213,8 @@ def test_page(
         failures.append(f"{layout['eventLocaleMismatch']} event locale mismatch(es)")
     if page_spec["kind"] == "report" and layout["reportState"] not in {"empty", "published"}:
         failures.append("missing report state")
-    if page_spec["kind"] == "catalog" and layout["sourceCards"] != 59:
-        failures.append(f"expected 59 source cards, found {layout['sourceCards']}")
+    if page_spec["kind"] == "catalog" and layout["sourceCards"] != EXPECTED_SOURCES:
+        failures.append(f"expected {EXPECTED_SOURCES} source cards, found {layout['sourceCards']}")
     if console_errors:
         failures.append(f"console errors: {console_errors[:3]}")
     if blocked_requests:

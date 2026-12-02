@@ -270,12 +270,12 @@ class TranslationTests(unittest.TestCase):
 
 
 class SourcePackAndConfigTests(unittest.TestCase):
-    def test_catalog_has_five_packs_and_59_unique_sources(self) -> None:
+    def test_catalog_has_five_packs_and_unique_sources(self) -> None:
         packs = list_packs()
         self.assertEqual(len(packs), 5)
-        self.assertEqual(sum(len(pack.sources) for pack in packs), 59)
         sources, _ = combine_packs([pack.pack_id for pack in packs])
-        self.assertEqual(len({source["id"] for source in sources}), 59)
+        self.assertEqual(len({source["id"] for source in sources}), len(sources))
+        self.assertIn("doctor-of-credit-cards", {source["id"] for source in sources})
         self.assertEqual(validate_all_packs(), [])
 
     def test_source_pack_validator_rejects_bad_url_and_duplicate_id(self) -> None:

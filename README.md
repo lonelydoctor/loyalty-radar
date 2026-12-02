@@ -2,11 +2,15 @@
 
 [简体中文](README.zh-CN.md) | English
 
-> Turn public loyalty-program noise into source-backed, prioritized events for points, miles, travel cards, hotels, airlines, and rental cars.
+> Find the points, miles, hotel offers, and program changes worth your attention. Get a Chinese or English report with sources, dates, and risk labels.
 
-**Public beta:** `v0.1.2` is the current patch release; `v0.1.0` was the first public release. Interfaces and source availability may change during the beta.
+**Public beta:** `v0.1.3`. Run it as an Agent Skill or Python CLI; no hosted account is required.
+
+[Read a report](https://lonelydoctor.github.io/loyalty-radar/en/) · [Install](#30-second-quick-start) · [Report a problem](https://github.com/lonelydoctor/loyalty-radar/issues/new/choose) · [Latest release](https://github.com/lonelydoctor/loyalty-radar/releases/latest)
 
 ![Loyalty Radar public source catalog](docs/assets/overview-en.png)
+
+The image is a v0.1.2 archive screenshot. Use the [current source catalog](https://lonelydoctor.github.io/loyalty-radar/en/sources/) for the published configuration.
 
 Loyalty Radar scans public forums, RSS feeds, editorial sources, news indexes, and public datapoints. It groups repeated coverage into one event, ranks the events against a user-controlled profile, and produces a bilingual report with source and collection-health evidence.
 
@@ -15,7 +19,15 @@ It has two reporting lanes:
 - **Member radar:** promotions, transfer bonuses, statement credits, status matches, award availability, lounges, bugs, clawbacks, and risk datapoints.
 - **Ecosystem radar:** devaluations, partner-contract changes, reimbursement conflicts, benefit-capacity pressure, regulation, loyalty economics, and consumer backlash across the global loyalty industry.
 
-Loyalty Radar does not verify every item against an official program page. It reports what public sources say, labels the evidence quality, and preserves links for review. The [public report archive](https://lonelydoctor.github.io/loyalty-radar/en/) only publishes reviewed, sanitized reports; until the first report is approved, it shows a truthful empty state.
+Loyalty Radar does not verify every item against an official program page. It reports what public sources say, labels the evidence quality, and preserves links for review. The [public archive](https://lonelydoctor.github.io/loyalty-radar/en/) contains reviewed snapshots, not a live offer inventory. Check the report date; run a new report for current research.
+
+## Start with your decision
+
+- **Before a trip:** tell the agent your destination, dates, programs, and benefits you actually hold. Ask for relevant hotel and lounge changes, with eligibility still to check.
+- **Before transferring points:** ask for transfer bonuses and risks for your programs. Confirm award availability before making an irreversible transfer.
+- **Weekly review:** ask for three relevant actions, the evidence behind each, and items to watch. Dates mentioned by a source are not automatically offer deadlines.
+
+The agent uses your stated profile to rank results. English-source reporting can be delivered entirely in Simplified Chinese, or as separate Chinese and English files.
 
 ## 30-second quick start
 
@@ -36,7 +48,7 @@ After installation, ask the agent to run a two-week loyalty intelligence report.
 Install the tagged public Marketplace:
 
 ```bash
-codex plugin marketplace add lonelydoctor/loyalty-radar --ref v0.1.2
+codex plugin marketplace add lonelydoctor/loyalty-radar --ref v0.1.3
 codex plugin add loyalty-radar@loyalty-radar
 ```
 
@@ -79,6 +91,8 @@ https://github.com/lonelydoctor/loyalty-radar/tree/main/plugins/loyalty-radar/sk
 Install from a checkout with [uv](https://docs.astral.sh/uv/):
 
 ```bash
+git clone https://github.com/lonelydoctor/loyalty-radar.git
+cd loyalty-radar
 uv tool install .
 loyalty-radar init
 loyalty-radar run --mode daily --locale en
@@ -87,7 +101,7 @@ loyalty-radar run --mode daily --locale en
 The package requires Python 3.11 or newer. A published tag can later be installed directly from Git:
 
 ```bash
-uv tool install "git+https://github.com/lonelydoctor/loyalty-radar.git@v0.1.2"
+uv tool install "git+https://github.com/lonelydoctor/loyalty-radar.git@v0.1.3"
 ```
 
 ## Common commands
@@ -151,9 +165,9 @@ Visible reports never silently fall back to the wrong language. Translation fail
 | End-user scheduling and delivery | Not included in v0.1.x; personal reports are started manually by an agent or user |
 | Hosted service and telemetry | Not included |
 
-## 59-source catalog
+## Source catalog
 
-The catalog contains 59 configured source entries at the v0.1.0 baseline. An entry is not a promise that a site will always be reachable: every run records success, failure, skip, browser-assisted status, and row counts instead of silently dropping unavailable sources.
+The [live catalog](https://lonelydoctor.github.io/loyalty-radar/en/sources/) is generated from the shipped Source Packs. Every run records success, failure, skip, browser-assisted status, and row counts. Flyert was removed in v0.1.3 after persistent HTTP 403 failures; there is no claim of Chinese forum coverage through that site. New feeds supplement existing coverage and remain subject to measured source health.
 
 The weekly GitHub health workflow probes a bounded sample rather than scraping the full catalog. Its sample is balanced across script-eligible Source Packs and rotates each ISO week so lower-priority and industry sources are not permanently hidden behind a P0-heavy prefix. It stores metadata only and opens a deduplicated source-health Issue after two observed P0 failures. Endpoint failures remain evidence about availability, not claims that a source published no news.
 
@@ -164,7 +178,7 @@ FlyerTalk feeds are fetched directly first. If a direct request fails and the so
 | `core` | Enabled | High-signal loyalty and travel-card RSS sources | Stable starting set for most users |
 | `industry` | Enabled | Loyalty economics, regulation, partner contracts, devaluation, and benefit delivery | Includes focused news-index queries |
 | `forums-global` | Enabled | Global airline, hotel, card, and points-and-miles communities | Forum availability can vary |
-| `forums-cn` | Optional by locale/profile | Chinese frequent-traveler and US-card communities | Includes GBK and browser-assisted handling where required |
+| `forums-cn` | Optional by locale/profile | US Card Forum | Browser-assisted only; Flyert is no longer collected |
 | `experimental` | Disabled by default | Noisy, rate-limited, or unstable public sources | Must remain visibly marked in health output |
 
 The catalog aims for broad coverage of major global programs, not every local loyalty program or every item published on the internet. See [Contributing a source](docs/source-contribution.md) to add a regional source without changing the core package.
@@ -178,7 +192,7 @@ All renderer-owned labels, filters, statuses, errors, and image text come from l
 | English | `en` | `README.md` | filename includes `-en` |
 | Simplified Chinese | `zh-CN` | `README.zh-CN.md` | filename includes `-zh-CN` |
 
-Translation happens after ranking so only selected event and evidence text is sent to a translation provider. Cache keys include provider, model, source locale, target locale, and a hash of the original text.
+Translation happens after ranking, with identical text translated once and reused across events and evidence. Cache keys include provider, model, source locale, target locale, and a hash of the original text. Transient failures receive bounded retries; failed placeholders can be retried on a later render and are never stored as valid translations.
 
 The default `google-public` provider is an unofficial, no-key endpoint. Availability is not guaranteed, and selected text is transmitted to a third party. Use `none` to disable remote translation or `openai-compatible` with a provider you control, including a compatible local Ollama endpoint.
 
@@ -216,7 +230,7 @@ You are responsible for reviewing source terms and applicable law in your jurisd
 
 The root, [`/en/`](https://lonelydoctor.github.io/loyalty-radar/en/), and [`/zh-CN/`](https://lonelydoctor.github.io/loyalty-radar/zh-CN/) are report-first landing and archive pages. They render only approved files from `public-briefs/<ISO-WEEK>/report.json` whose schema is `loyalty-radar-public-report/v1`; an absent approved report produces an explicit empty state rather than invented news.
 
-The bilingual Source Catalog Explorer now lives at `/en/sources/` and `/zh-CN/sources/`, with `/sources/` as a direct English catalog route. It is rebuilt offline from the committed 59-source configuration and shows source names, public URLs, pack membership, priority, language, region, and declared fetch method. Catalog membership is not a claim that a source is currently healthy or published news today.
+The bilingual Source Catalog Explorer lives at `/en/sources/` and `/zh-CN/sources/`, with `/sources/` as a direct English route. It is rebuilt offline from the committed Source Packs and shows source names, URLs, priority, language, region, and collection method. Counts update with the configuration. Catalog membership is not a claim that a source is currently healthy or published news today.
 
 Release assets use stable paths:
 
@@ -233,7 +247,9 @@ uv run --frozen python .github/scripts/build_public_site.py \
   --render-social-preview docs/assets/social-preview.png
 ```
 
-The preview uses only stable product facts: the 59-source catalog, 14-day evidence window, member and ecosystem lanes, and Plugin / Agent Skill / Python CLI packaging. It never reads report events.
+The preview uses product metadata: the configured source count, 14-day evidence window, member and ecosystem lanes, and Plugin / Agent Skill / Python CLI packaging. It never reads report events.
+
+The [December product review](docs/product-iteration-2026-12.md) records the reliability findings, source choices, and next traveler-focused priorities. Hosted translation configuration is documented in [Growth Operations](docs/growth-operations.md#hosted-translation).
 
 Visible public report pages show only their target locale and never fall back to original-language content. Each published report includes its generation time, exact 14-day evidence window, future-60-day horizon, collection health, member and ecosystem lanes, full event titles, source times and links, and action, risk, and confidence labels. Raw source bodies are never rendered.
 
@@ -256,6 +272,8 @@ pyproject.toml
 ```
 
 ## Contributing
+
+If a report helped you make a travel decision, [star the repository](https://github.com/lonelydoctor/loyalty-radar) or share its dated report link. For useful feedback, include the source URL, what was wrong, and the expected behavior. Suggest regional sources through the source contribution guide; no personal account details are needed.
 
 Issues and pull requests are welcome during the public beta. Start with [CONTRIBUTING.md](CONTRIBUTING.md), especially the fixture-only PR test rule and the [source contribution guide](docs/source-contribution.md).
 

@@ -66,6 +66,23 @@ Never write personal profile or card data into the Skill or repository directory
 
 ## Intent Mapping
 
+Start with the traveler's decision, not a request to configure every field. Reuse their
+stated preferences. If needed, ask one compact question about the current trip or
+programs, then collect only the missing details that affect relevance. Never infer
+that a user holds a card, elite tier, transferable balance, or targeted offer.
+
+- Before travel: prioritize relevant hotel, airline, lounge, and rental-car changes.
+- Before a points transfer: prioritize the user's programs, bonus terms, and risks;
+  remind them to confirm award availability before an irreversible transfer.
+- Weekly review: return up to three relevant actions, then a short watchlist.
+
+For each suggested action, include who it applies to, why it matches the stated
+profile, the source and publication date, eligibility still to check, and the next
+reversible step. If those facts are absent, say so instead of inventing them. Do not
+present a source's future date as a confirmed deadline unless its context says that.
+Do not recommend buying points or applying for a card solely because a bonus is large.
+Public neutral reports are not personalized recommendations.
+
 - `每日情报`, `daily intelligence`: `run --mode daily`
 - `每周情报`, `weekly intelligence`: `run --mode weekly`
 - `只看信用卡`: add `--focus credit-card`
@@ -177,6 +194,10 @@ After a successful run, return the PNG as the primary preview and provide local 
 
 ## Source Management
 
+Flyert is retired from the built-in catalog, including the legacy command registry.
+Do not restore it or attempt to bypass its HTTP 403 responses. Use the shipped
+editorial feeds and report the remaining Chinese-forum coverage gap explicitly.
+
 List all five Source Packs and their entry counts:
 
 ```bash
@@ -215,6 +236,9 @@ The JSON contains only product version, Python major/minor, OS family, and coars
 - `none`: disables remote translation. Wrong-language source text receives a locale-specific visible placeholder.
 
 Cache keys include provider, model, source locale, target locale, and source-text hash.
+Duplicate text shares one translation request. Transient failures receive bounded
+retries; failed placeholders can be translated again during a later render. A
+successful collection with failed translation is not a publication-ready report.
 
 ## Compatibility
 
@@ -232,6 +256,6 @@ Legacy JSON with `title_zh` and `summary_zh` is accepted and upgraded in memory 
 - `scripts/loyalty_radar/translation.py`: batch providers and cache
 - `scripts/loyalty_radar/rendering.py`: locale-safe HTML, Markdown, and PNG output
 - `scripts/loyalty_radar/schema.py`: schema `1.0` and legacy readers
-- `references/source-packs/`: 59-source catalog split into five packs
+- `references/source-packs/`: current source catalog split into five packs
 - `references/locales/`: English and Simplified Chinese dictionaries
 - `references/schemas/`: report and Source Pack schemas

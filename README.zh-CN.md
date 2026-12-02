@@ -2,11 +2,15 @@
 
 简体中文 | [English](README.md)
 
-> 将公开渠道中的常旅客噪声整理为有来源、可排序的事件，覆盖积分里程、旅行信用卡、酒店、航司与租车忠诚计划。
+> 找到与你有关的积分里程机会、酒店权益和规则变化，生成带来源、日期与风险说明的中文或英文报告。
 
-**公开测试版：** `v0.1.2` 是当前补丁版本，`v0.1.0` 是首个公开版本。测试期间，接口和来源可用性仍可能调整。
+**公开测试版：** `v0.1.3`。支持 Agent Skill 和 Python 命令行，无需注册托管服务账户。
+
+[查看报告](https://lonelydoctor.github.io/loyalty-radar/zh-CN/) · [安装使用](#30-秒快速开始) · [反馈问题](https://github.com/lonelydoctor/loyalty-radar/issues/new/choose) · [最新版本](https://github.com/lonelydoctor/loyalty-radar/releases/latest)
 
 ![Loyalty Radar 公开来源目录](docs/assets/overview-zh-CN.png)
+
+上图为 v0.1.2 归档截图。已发布版本的配置以[当前来源目录](https://lonelydoctor.github.io/loyalty-radar/zh-CN/sources/)为准。
 
 Loyalty Radar 抓取公开论坛、RSS、行业媒体、新闻索引和用户实测信息，将重复报道聚合为单一事件，再根据用户自己维护的画像排序，最终生成双语报告，并保留来源与抓取健康证据。
 
@@ -15,7 +19,15 @@ Loyalty Radar 抓取公开论坛、RSS、行业媒体、新闻索引和用户实
 - **C 端雷达：** 促销、转点奖励、账单抵扣、会籍匹配、积分房、休息室、系统异常、追回和风控实测。
 - **生态雷达：** 全球忠诚计划中的贬值、合作协议变化、成本补偿冲突、权益容量压力、监管、忠诚计划经济与消费者反弹。
 
-Loyalty Radar 不会默认逐条前往官网核验。它负责整理公开来源中的说法、标注证据质量，并保留原始链接供用户判断。[公开报告归档](https://lonelydoctor.github.io/loyalty-radar/zh-CN/)只发布经过审核和清洗的报告；第一份报告通过审核前，页面会如实显示空状态。
+Loyalty Radar 不会默认逐条前往官网核验。它整理公开来源中的说法、标注证据质量，并保留原始链接。[公开归档](https://lonelydoctor.github.io/loyalty-radar/zh-CN/)展示经过审核的历史快照，并非实时优惠库存；先看报告日期，需要当前信息时运行一次新报告。
+
+## 从你要做的决定开始
+
+- **出行前：** 告诉 Agent 目的地、日期、关注的计划和实际持有的会籍，整理相关酒店与休息室变化，并列出仍需确认的资格条件。
+- **转点前：** 按你使用的积分计划筛选转点奖励与风险；先确认可兑换库存，再决定是否执行不可逆的转点。
+- **每周复盘：** 给出与你有关的三项行动、各自的依据，以及值得继续观察的变化。来源提及的未来日期不自动等于活动截止日。
+
+排序以你明确提供的画像为依据。英文来源可以整合为简体中文报告，也可以一次采集后分别生成中英两份文件。
 
 ## 30 秒快速开始
 
@@ -36,7 +48,7 @@ npx skills add lonelydoctor/loyalty-radar -g
 安装已打标签的公开 Marketplace：
 
 ```bash
-codex plugin marketplace add lonelydoctor/loyalty-radar --ref v0.1.2
+codex plugin marketplace add lonelydoctor/loyalty-radar --ref v0.1.3
 codex plugin add loyalty-radar@loyalty-radar
 ```
 
@@ -79,6 +91,8 @@ https://github.com/lonelydoctor/loyalty-radar/tree/main/plugins/loyalty-radar/sk
 使用 [uv](https://docs.astral.sh/uv/) 从当前检出安装：
 
 ```bash
+git clone https://github.com/lonelydoctor/loyalty-radar.git
+cd loyalty-radar
 uv tool install .
 loyalty-radar init
 loyalty-radar run --mode daily --locale zh-CN
@@ -87,7 +101,7 @@ loyalty-radar run --mode daily --locale zh-CN
 需要 Python 3.11 或更高版本。正式标签发布后，也可以直接从 Git 安装：
 
 ```bash
-uv tool install "git+https://github.com/lonelydoctor/loyalty-radar.git@v0.1.2"
+uv tool install "git+https://github.com/lonelydoctor/loyalty-radar.git@v0.1.3"
 ```
 
 ## 常用命令
@@ -151,9 +165,9 @@ loyalty-radar doctor --share
 | 面向个人用户的定时与推送 | v0.1.x 不包含；个人报告由 Agent 或用户手动触发 |
 | 托管服务与遥测 | 不包含 |
 
-## 59 个来源目录
+## 来源目录
 
-v0.1.0 基线目录包含 59 个来源配置。来源入库不等于网站始终可访问：每次运行都会记录成功、失败、跳过、浏览器辅助和各阶段条目数，不会静默丢弃不可用来源。
+[在线目录](https://lonelydoctor.github.io/loyalty-radar/zh-CN/sources/)从软件包中的来源配置生成。每次运行记录成功、失败、跳过、浏览器辅助和各阶段条目数。飞客茶馆因持续返回 HTTP 403，已从 v0.1.3 的采集范围移除，不再宣称覆盖该站的中文论坛实测。新增订阅源补充现有覆盖，实际可用性仍以每次健康检查为准。
 
 GitHub 上的每周健康工作流只探测有限样本，不会抓取完整目录。样本会在可由脚本探测的来源包之间均衡分配，并按 ISO 周轮换，避免行业源或较低优先级来源长期被 P0 前缀遮蔽。工作流只保存健康元数据，并在 P0 来源连续两次探测失败后创建去重 Issue。端点失败只表示当时的可访问性，不代表该来源没有发布新闻。
 
@@ -164,7 +178,7 @@ FlyerTalk 订阅源始终优先直连。直连失败且来源声明 `fallback_pr
 | `core` | 启用 | 高信号忠诚计划与旅行信用卡 RSS | 适合大多数用户的稳定起点 |
 | `industry` | 启用 | 忠诚计划经济、监管、伙伴协议、贬值与权益履约 | 包含聚焦的新闻索引查询 |
 | `forums-global` | 启用 | 全球航司、酒店、信用卡与积分社区 | 论坛可用性可能波动 |
-| `forums-cn` | 按语言/画像选择 | 中文常旅客与美卡社区 | 必要时处理 GBK 与浏览器辅助状态 |
+| `forums-cn` | 按语言/画像选择 | 美卡论坛 | 仅浏览器辅助；不再采集飞客茶馆 |
 | `experimental` | 默认关闭 | 噪声大、限流或不稳定的公开来源 | 健康检查中必须持续明确标记 |
 
 该目录目标是广泛覆盖全球主要项目，而不是保证收录每一个本地忠诚计划或互联网中的每一条信息。阅读[新增来源指南](docs/source-contribution.md)，即可在不修改核心包的情况下贡献地区来源。
@@ -179,6 +193,8 @@ FlyerTalk 订阅源始终优先直连。直连失败且来源声明 `fallback_pr
 | 简体中文 | `zh-CN` | `README.zh-CN.md` | 文件名包含 `-zh-CN` |
 
 翻译在排序完成后进行，因此只把最终选中的事件与证据文本发送给翻译提供方。缓存键包含提供方、模型、源语言、目标语言和原文哈希。
+
+相同文本会合并翻译。超时、限流和临时服务故障进行有限重试；失败占位不会写入成功缓存，后续渲染可以重试。批次返回数量、文本类型和目标语言不合格时会明确记录失败，而不是悄悄接受未翻译结果。
 
 默认 `google-public` 是无需密钥的非官方端点，不保证持续可用，而且会把选中文本传给第三方。使用 `none` 可以禁止远程翻译；也可以使用 `openai-compatible` 连接你控制的服务，包括兼容接口的本地 Ollama。
 
@@ -216,7 +232,7 @@ Loyalty Radar 只采集公开可访问的内容。采集器不得：
 
 根页面、[`/en/`](https://lonelydoctor.github.io/loyalty-radar/en/) 与 [`/zh-CN/`](https://lonelydoctor.github.io/loyalty-radar/zh-CN/) 已改为报告优先的首页与归档。页面只渲染 `public-briefs/<ISO-WEEK>/report.json` 中使用 `loyalty-radar-public-report/v1` 契约且经过批准的文件；没有已批准报告时，会明确显示空状态，不会补造新闻。
 
-双语来源目录迁移到 `/en/sources/` 与 `/zh-CN/sources/`，同时保留 `/sources/` 作为直接进入英文目录的地址。目录从仓库提交的 59 个真实来源配置离线重建，展示来源名称、公开 URL、来源包、优先级、语言、地区和声明的采集方式。进入目录不代表来源当前可访问，也不代表它今天发布了新闻。
+双语来源目录位于 `/en/sources/` 与 `/zh-CN/sources/`，同时保留 `/sources/` 作为英文入口。目录从仓库来源包离线重建，数量随配置更新，展示名称、URL、来源包、优先级、语言、地区和采集方式。进入目录不代表来源当前可访问，也不代表它今天发布了新闻。
 
 发布素材使用以下稳定路径：
 
@@ -233,7 +249,7 @@ uv run --frozen python .github/scripts/build_public_site.py \
   --render-social-preview docs/assets/social-preview.png
 ```
 
-预览图只使用稳定的产品事实：59 个来源、14 天证据窗口、C 端与生态两条主线，以及 Plugin / Agent Skill / Python CLI 三种形态；它不会读取任何报告事件。
+预览图使用产品元数据：当前配置来源数、14 天证据窗口、会员与生态两条主线，以及 Plugin / Agent Skill / Python CLI 三种形态；它不会读取任何报告事件。
 
 公开可见页面只显示目标语言，绝不回退到原文。每份已发布报告都会完整展示生成时间、准确的过去 14 天证据窗口、未来 60 天观察期、采集健康、C 端与生态两条主线、完整事件标题、来源时间和链接，以及行动、风险和置信标签；来源正文不会进入页面。
 

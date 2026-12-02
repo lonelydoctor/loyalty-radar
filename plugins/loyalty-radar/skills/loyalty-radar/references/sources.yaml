@@ -1,110 +1,47 @@
 sources:
-  # Flyert: Chinese frequent-traveler and card forums. GBK pages.
-  - id: flyert-air-china
-    name: 飞客茶馆 - 中国国航
-    site: Flyert
-    priority: P0
-    source_type: forum
-    fetch_method: flyert_forum
-    url: https://www.flyert.com/forum.php?mod=forumdisplay&orderby=dateline&fid=68
-    encoding: gbk
-    programs: [Air China]
-    program_fallback: true
-    default_limit: 15
+
+  - id: milelion
+    name: The MileLion
+    site: The MileLion
+    priority: P1
+    source_type: rss
+    fetch_method: rss
+    url: https://milelion.com/feed/
+    programs: [Singapore Airlines, Shangri-La, Marriott, Hilton, Accor]
+    verticals: [hotel, airline, credit_card]
+    default_limit: 20
     enabled: true
-  - id: flyert-star-alliance
-    name: 飞客茶馆 - 星空联盟
-    site: Flyert
-    priority: P0
-    source_type: forum
-    fetch_method: flyert_forum
-    url: https://www.flyert.com/forum.php?mod=forumdisplay&orderby=dateline&fid=110
-    encoding: gbk
-    programs: [Star Alliance]
-    program_fallback: true
-    default_limit: 12
+    region: global
+    language: en
+    rate_limit_seconds: 0.8
+  - id: frequent-flyer-bonuses
+    name: Frequent Flyer Bonuses
+    site: Frequent Flyer Bonuses
+    priority: P1
+    source_type: rss
+    fetch_method: rss
+    url: https://blog.frequentflyerbonuses.com/feed
+    programs: [Accor, Marriott, Hilton, Hyatt, IHG, Flying Blue]
+    verticals: [hotel, airline, credit_card]
+    default_limit: 20
     enabled: true
-  - id: flyert-lounge
-    name: 飞客茶馆 - 候机楼 Lounge
-    site: Flyert
-    priority: P0
-    source_type: forum
-    fetch_method: flyert_forum
-    url: https://www.flyert.com/forum.php?mod=forumdisplay&orderby=dateline&fid=371
-    encoding: gbk
-    programs: [Star Alliance, Chase, American Express]
-    default_limit: 12
+    region: global
+    language: en
+    rate_limit_seconds: 0.8
+  - id: live-from-a-lounge
+    name: Live From A Lounge
+    site: Live From A Lounge
+    priority: P1
+    source_type: rss
+    fetch_method: rss
+    url: https://livefromalounge.com/feed/
+    programs: [Air India, Singapore Airlines, Marriott, Hilton, Accor]
+    verticals: [hotel, airline, credit_card]
+    default_limit: 20
     enabled: true
-  - id: flyert-marriott
-    name: 飞客茶馆 - 万豪旅享家
-    site: Flyert
-    priority: P0
-    source_type: forum
-    fetch_method: flyert_forum
-    url: https://www.flyert.com/forum.php?mod=forumdisplay&orderby=dateline&fid=63
-    encoding: gbk
-    programs: [Marriott]
-    program_fallback: true
-    default_limit: 15
-    enabled: true
-  - id: flyert-hyatt
-    name: 飞客茶馆 - 凯悦天地
-    site: Flyert
-    priority: P0
-    source_type: forum
-    fetch_method: flyert_forum
-    url: https://www.flyert.com/forum.php?mod=forumdisplay&orderby=dateline&fid=60
-    encoding: gbk
-    programs: [Hyatt]
-    program_fallback: true
-    default_limit: 15
-    enabled: true
-  - id: flyert-hilton
-    name: 飞客茶馆 - 希尔顿荣誉客会
-    site: Flyert
-    priority: P0
-    source_type: forum
-    fetch_method: flyert_forum
-    url: https://www.flyert.com/forum.php?mod=forumdisplay&orderby=dateline&fid=61
-    encoding: gbk
-    programs: [Hilton]
-    program_fallback: true
-    default_limit: 15
-    enabled: true
-  - id: flyert-ihg
-    name: 飞客茶馆 - IHG 优悦会
-    site: Flyert
-    priority: P0
-    source_type: forum
-    fetch_method: flyert_forum
-    url: https://www.flyert.com/forum.php?mod=forumdisplay&orderby=dateline&fid=23
-    encoding: gbk
-    programs: [IHG]
-    program_fallback: true
-    default_limit: 15
-    enabled: true
-  - id: flyert-card-hot
-    name: 飞客茶馆 - 用卡热点
-    site: Flyert
-    priority: P0
-    source_type: forum
-    fetch_method: flyert_forum
-    url: https://www.flyert.com/forum.php?mod=forumdisplay&orderby=dateline&fid=59
-    encoding: gbk
-    programs: [Chase, American Express]
-    default_limit: 15
-    enabled: true
-  - id: flyert-overseas-card
-    name: 飞客茶馆 - 海外用卡
-    site: Flyert
-    priority: P0
-    source_type: forum
-    fetch_method: flyert_forum
-    url: https://www.flyert.com/forum.php?mod=forumdisplay&orderby=dateline&fid=228
-    encoding: gbk
-    programs: [Chase, American Express]
-    default_limit: 15
-    enabled: true
+    region: global
+    language: en
+    rate_limit_seconds: 0.8
 
   # FlyerTalk: vBulletin RSS feeds.
   - id: ft-card-programs

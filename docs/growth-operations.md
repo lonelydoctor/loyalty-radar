@@ -37,6 +37,14 @@ The Tuesday workflow runs `loyalty-radar run --preset public-weekly` against the
 
 The workflow creates a report Pull Request only when the public audit policy passes. It never merges the Pull Request.
 
+### Hosted Translation
+
+The default `google-public` provider is an unofficial, key-free endpoint and can rate-limit a run. A translation failure must block the bilingual public audit, not publish original-language text as a successful translation.
+
+For a hosted OpenAI-compatible translation service, set repository Actions variables `LOYALTY_RADAR_TRANSLATION_PROVIDER=openai-compatible`, `LOYALTY_RADAR_OPENAI_BASE_URL` (HTTPS API base, normally ending in `/v1`), and `LOYALTY_RADAR_TRANSLATION_MODEL`. Store credentials only in the Actions secret `LOYALTY_RADAR_OPENAI_API_KEY`, never in repository files or Issues. Selecting this provider sends the selected public source text to that configured service and can incur its normal usage charges. Local CLI users can use a locally hosted compatible service instead.
+
+Run the workflow with `dry_run=true` after configuration. Check translation health and both visible languages before proposing a report. Do not switch endpoints or IP addresses to bypass a provider's rate limit.
+
 Repository maintainers must enable **Settings > Actions > General > Workflow permissions > Allow GitHub Actions to create and approve pull requests**. This permits the workflow to open a review Pull Request; it does not approve or merge that Pull Request. If the setting is disabled, the workflow keeps the audited branch, opens one deduplicated `launch-blocker` Issue with a manual compare link, and exits unsuccessfully instead of silently losing the review candidate.
 
 Automated gates:

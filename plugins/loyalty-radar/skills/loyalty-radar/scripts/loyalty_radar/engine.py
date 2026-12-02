@@ -3112,7 +3112,17 @@ def event_is_foreign_market_card_offer(event: IntelEvent) -> bool:
 
 
 def event_is_expired(event: IntelEvent, reference_date: dt.datetime | dt.date) -> bool:
-    if re.search(r"(?:^|[\[(])expired(?:$|[\])])", event.title, re.I):
+    dated_titles = [
+        (parse_datetime(row.published_at), row.title)
+        for row in [event, *event.evidence]
+        if row.published_at and parse_datetime(row.published_at)
+    ]
+    latest = max((date for date, _title in dated_titles), default=None)
+    titles = [event.title, *(title for date, title in dated_titles if date == latest)]
+    # Withdrawal overrides a future end date; older evidence cannot override a
+    # newer unmarked representative and its current evidence.
+    ended_marker = r"(?:^\s*|[\[(【])(?:expired|gone|ended|closed|已结束|已过期|已截止|已失效)\s*(?:$|[\])】:：])"
+    if any(re.search(ended_marker, title, re.I) for title in titles):
         return True
     reference = reference_date_or_today(reference_date)
     numeric = re.search(r"\bends?\s+(\d{1,2})/(\d{1,2})(?:/(20\d{2}))?", event.title, re.I)

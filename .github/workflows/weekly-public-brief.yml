@@ -29,6 +29,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+      TRANSLATION_PROVIDER: ${{ vars.LOYALTY_RADAR_TRANSLATION_PROVIDER || 'google-public' }}
+      LOYALTY_RADAR_OPENAI_BASE_URL: ${{ vars.LOYALTY_RADAR_OPENAI_BASE_URL }}
+      LOYALTY_RADAR_TRANSLATION_MODEL: ${{ vars.LOYALTY_RADAR_TRANSLATION_MODEL }}
+      LOYALTY_RADAR_OPENAI_API_KEY: ${{ secrets.LOYALTY_RADAR_OPENAI_API_KEY }}
     steps:
       - name: Check out repository without persisted credentials
         uses: actions/checkout@v7
@@ -56,13 +60,30 @@ jobs:
       - name: Install locked runtime
         run: uv sync --frozen --no-editable
 
+      - name: Validate the hosted translation provider
+        shell: bash
+        run: |
+          case "${TRANSLATION_PROVIDER}" in
+            google-public) ;;
+            openai-compatible)
+              if [[ "${LOYALTY_RADAR_OPENAI_BASE_URL}" != https://* || -z "${LOYALTY_RADAR_TRANSLATION_MODEL}" ]]; then
+                echo '::error::Set an HTTPS LOYALTY_RADAR_OPENAI_BASE_URL and LOYALTY_RADAR_TRANSLATION_MODEL in repository variables.'
+                exit 1
+              fi
+              ;;
+            *)
+              echo '::error::Public bilingual briefs require google-public or openai-compatible translation.'
+              exit 1
+              ;;
+          esac
+
       - name: Run the authoritative real public-weekly preset
         id: collect
         continue-on-error: true
         run: >-
           uv run --frozen loyalty-radar run
           --preset public-weekly
-          --translation-provider google-public
+          --translation-provider "${TRANSLATION_PROVIDER}"
           --translation-delay 0.2
           --no-image
           --output-dir "${FULL_DIR}"
