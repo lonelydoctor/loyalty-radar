@@ -116,7 +116,7 @@ def test_date_only_and_fare_gone_markers_remain_explicit(tmp_path):
     card = report['cards'][0]
     assert card['status'] == 'withdrawn'
     assert card['published_precision'] == 'date'
-    assert '2026-12-01 (date only)' in render_report(report, tmp_path / 'html').read_text()
+    assert '2026-12-01 (date only)' in render_report(report, tmp_path / 'html').read_text(encoding="utf-8")
 
 
 def test_english_passthrough_does_not_require_writable_translation_cache(tmp_path, monkeypatch):
@@ -160,13 +160,13 @@ def test_dated_original_survives_stale_feed_and_search_copy(tmp_path):
 def test_portable_output_links_escape_and_atom_history(tmp_path):
     report = build_radar([evidence(title='Hyatt promotion <script>alert(1)</script>')], make_watchlist(['Hyatt']), tmp_path / 'state.db', NOW)
     output = tmp_path / 'rendered'
-    page = render_report(report, output).read_text()
+    page = render_report(report, output).read_text(encoding="utf-8")
     assert '<script>alert(1)' not in page
     assert 'data:image/png;base64,' in page
     assert 'no email or push message has been sent' in page
-    feed = ET.fromstring((output / 'notifications.atom').read_text())
+    feed = ET.fromstring((output / 'notifications.atom').read_text(encoding="utf-8"))
     assert len(feed.findall('{http://www.w3.org/2005/Atom}entry')) == 1
-    assert json.loads((output / 'changes.json').read_text())['delivery'] == 'local_outbox'
+    assert json.loads((output / 'changes.json').read_text(encoding="utf-8"))['delivery'] == 'local_outbox'
     report['cards'][0]['sources'][0]['url'] = 'javascript:alert(1)'
     with pytest.raises(ValueError, match='HTTP'):
         render_report(report, output)
@@ -191,13 +191,13 @@ def test_cli_save_plan_scan_reopen_and_repeat(tmp_path, capsys, monkeypatch):
     assert main(['radar', 'plan', '--watchlist', str(watch), '--output', str(tmp_path / 'plan.json')]) == 0
     args = ['radar', 'scan', '--watchlist', str(watch), '--state', str(state), '--output-dir', str(out), '--offline', '--evidence', str(incoming)]
     assert main(args) == 0
-    latest = json.loads((out / 'latest.json').read_text())
-    report = json.loads(Path(latest['report']).read_text())
+    latest = json.loads((out / 'latest.json').read_text(encoding="utf-8"))
+    report = json.loads(Path(latest['report']).read_text(encoding="utf-8"))
     assert report['notifications']
     assert main(['radar', 'render', '--input', latest['report'], '--output-dir', str(tmp_path / 'reopened')]) == 0
     assert main(args) == 0
-    latest = json.loads((out / 'latest.json').read_text())
-    report = json.loads(Path(latest['report']).read_text())
+    latest = json.loads((out / 'latest.json').read_text(encoding="utf-8"))
+    report = json.loads(Path(latest['report']).read_text(encoding="utf-8"))
     assert not report['notifications']
     assert main(['radar', 'latest', '--output-dir', str(out)]) == 0
     incoming.write_text('[]')

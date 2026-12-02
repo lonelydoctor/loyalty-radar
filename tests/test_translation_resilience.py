@@ -56,7 +56,7 @@ def test_rate_limit_stops_remaining_batches_and_render_can_retry(tmp_path, retry
     health = localize_report(payload, "zh-CN", provider, cache_path=cache, batch_size=1)
     assert health.request_attempts == len(provider.calls) == attempts
     assert health.failed == 3 and health.translated == 0
-    assert json.loads(cache.read_text()) == {}
+    assert json.loads(cache.read_text(encoding="utf-8")) == {}
     recovered = localize_report(payload, "zh-CN", ScriptedProvider(["第一项优惠", "第二项优惠", "第三项优惠"]), cache_path=cache)
     assert recovered.failed == 0 and recovered.translated == 3
 
@@ -81,7 +81,7 @@ def test_batch_validation_is_atomic(tmp_path, invalid):
     assert health.translated == 0
     assert health.failed == 3
     assert health.request_attempts == 1
-    assert json.loads(cache.read_text()) == {}
+    assert json.loads(cache.read_text(encoding="utf-8")) == {}
     assert titles(payload) == [load_catalog("zh-CN").text("fallback.translation_failed")] * 3
 
 
@@ -94,7 +94,7 @@ def test_invalid_batch_shape_is_not_cached(tmp_path, invalid):
     health = localize_report(payload, "zh-CN", ScriptedProvider(invalid), cache_path=cache)
     assert health.failed == 2
     assert health.translated == 0
-    assert json.loads(cache.read_text()) == {}
+    assert json.loads(cache.read_text(encoding="utf-8")) == {}
 
 
 def test_same_text_is_translated_once_across_fields_events_and_evidence(tmp_path):
@@ -190,13 +190,13 @@ def test_invalid_cache_entry_is_replaced_only_on_success(tmp_path, invalid):
     failed = localize_report(report("First offer"), "zh-CN", provider, cache_path=cache)
     assert failed.failed == 1
     assert failed.cache_hits == 0
-    assert json.loads(cache.read_text()) == {}
+    assert json.loads(cache.read_text(encoding="utf-8")) == {}
 
     recovered = localize_report(
         report("First offer"), "zh-CN", ScriptedProvider(["第一项优惠"]), cache_path=cache
     )
     assert recovered.translated == 1
-    assert json.loads(cache.read_text()) == {key: "第一项优惠"}
+    assert json.loads(cache.read_text(encoding="utf-8")) == {key: "第一项优惠"}
 
 
 @pytest.mark.parametrize(
@@ -239,7 +239,7 @@ def test_retry_budget_is_bounded_and_later_batches_still_run(tmp_path, no_networ
     assert health.failed == health.translated == 1
     assert health.request_attempts == 4
     assert titles(payload)[1] == "第二项优惠"
-    assert list(json.loads(cache.read_text()).values()) == ["第二项优惠"]
+    assert list(json.loads(cache.read_text(encoding="utf-8")).values()) == ["第二项优惠"]
     assert no_network_or_sleep.call_args_list == [((1.0,),), ((2.0,),)]
     assert progress.call_count == 2
 
@@ -316,7 +316,7 @@ def test_errors_do_not_persist_credentials_or_request_content(tmp_path, error_ki
     assert health.failed == 1
     assert health.errors
     captured = capsys.readouterr()
-    persisted = json.dumps(payload) + cache.read_text() + captured.out + captured.err
+    persisted = json.dumps(payload) + cache.read_text(encoding="utf-8") + captured.out + captured.err
     for secret in ("secret-password", "secret-query", "secret-token", "Authorization"):
         assert secret not in persisted
     assert type(error).__name__ in health.errors[0]
@@ -357,4 +357,4 @@ def test_provider_failure_placeholder_is_never_cached(tmp_path, locale, placehol
         report(original), locale, ScriptedProvider([placeholder]), cache_path=cache
     )
     assert health.failed == 1
-    assert json.loads(cache.read_text()) == {}
+    assert json.loads(cache.read_text(encoding="utf-8")) == {}

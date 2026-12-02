@@ -33,7 +33,7 @@ def report_fixture(tmp_path):
     second.update(lane="ecosystem", priority="P2", action_label="watch")
     second["taxonomy"].update(topic_type="industry_signal", verticals=["hotel", "loyalty"])
     path = tmp_path / "report.json"
-    path.write_text(json.dumps(public_report([first, second]), ensure_ascii=False))
+    path.write_text(json.dumps(public_report([first, second]), ensure_ascii=False), encoding="utf-8")
     return public_site.load_public_report(path, "2026-W30")
 
 
@@ -102,19 +102,19 @@ def test_catalog_accepts_actual_config_count_and_rejects_mismatch(tmp_path, loca
     make_pack(pack_dir)
     packs, sources = public_site.load_source_catalog(pack_dir)
     path, text = public_site.catalog_page(locale, packs, sources, tmp_path, tmp_path / "index.html")
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     errors = []
     validator.validate_catalog_page(path, locale, errors, expected_source_ids={"example-feed"})
     assert errors == []
     assert 'data-catalog-count="1"' in text and "59" not in text
-    path.write_text(text.replace('data-catalog-count="1"', 'data-catalog-count="2"'))
+    path.write_text(text.replace('data-catalog-count="1"', 'data-catalog-count="2"'), encoding="utf-8")
     validator.validate_catalog_page(path, locale, errors, expected_source_ids={"example-feed"})
     assert errors
 
 
 def test_catalog_still_rejects_duplicate_ids_and_unsafe_urls(tmp_path):
     make_pack(tmp_path)
-    source = (tmp_path / "example.yaml").read_text()
+    source = (tmp_path / "example.yaml").read_text(encoding="utf-8")
     (tmp_path / "example.yaml").write_text(source + source.split("sources:\n", 1)[1])
     with pytest.raises(ValueError, match="duplicate"):
         public_site.load_source_catalog(tmp_path)
@@ -127,8 +127,9 @@ def test_social_preview_uses_supplied_source_count(tmp_path, monkeypatch):
     captured = []
 
     def capture(url, *_args):
-        from urllib.parse import unquote, urlparse
-        captured.append(Path(unquote(urlparse(url).path)).read_text())
+        from urllib.parse import urlparse
+        from urllib.request import url2pathname
+        captured.append(Path(url2pathname(urlparse(url).path)).read_text(encoding="utf-8"))
 
     monkeypatch.setattr(public_site, "capture_page", capture)
     public_site.render_social_preview(tmp_path / "preview.png", source_count=51)

@@ -91,14 +91,14 @@ def test_public_weekly_collect_render_audit_has_no_translation_dependency(tmp_pa
     monkeypatch.setattr(engine, "collect_all", collect)
     out = tmp_path / "run"
     assert cli.main(["run", "--preset", "public-weekly", "--max-sources", "1", "--no-image", "--output-dir", str(out), "--translation-cache", str(tmp_path / "cache.json")]) == 0
-    payload = json.loads(next(out.glob("*.json")).read_text())
+    payload = json.loads(next(out.glob("*.json")).read_text(encoding="utf-8"))
     assert payload["locales"] == ["en"]
     assert payload["source_language"] == "en"
     health = payload["translation_health"]["en"]
     assert health["provider"] == "none"
     assert health["failed"] == health["request_attempts"] == 0
     assert health["passthrough"] >= 3
-    html = next(out.glob("*-en.html")).read_text()
+    html = next(out.glob("*-en.html")).read_text(encoding="utf-8")
     assert load_catalog("en").text("fallback.translation_failed") not in html
     result = audit_public_report(payload)
     assert result["publication"]["locales"] == ["en"]
@@ -163,7 +163,7 @@ def test_explicit_translation_and_bilingual_rerender_are_supported(tmp_path, mon
     path.write_text(json.dumps(english_report()))
     options = ["render", "--input-json", str(path), "--locale", "en", "--locale", "zh-CN", "--translation-provider", "openai-compatible", "--translation-cache", str(tmp_path / "cache.json"), "--no-image"]
     assert cli.main(options) == 0
-    translated = json.loads(path.read_text())
+    translated = json.loads(path.read_text(encoding="utf-8"))
     assert translated["locales"] == ["en", "zh-CN"]
     assert translated["translation_health"]["zh-CN"]["translated"] > 0
     assert audit_public_report(translated)["publication"]["locales"] == ["en", "zh-CN"]
@@ -172,7 +172,7 @@ def test_explicit_translation_and_bilingual_rerender_are_supported(tmp_path, mon
 
 
 def test_weekly_workflow_is_english_by_default_and_keeps_human_review():
-    text = (public_site.ROOT / ".github/workflows/weekly-public-brief.yml").read_text()
+    text = (public_site.ROOT / ".github/workflows/weekly-public-brief.yml").read_text(encoding="utf-8")
     assert "OPTIONS=(--locale en --translation-provider none)" in text
     assert "inputs.translation_provider || 'none'" in text
     assert "if: env.TRANSLATE_ZH == 'true'" in text
@@ -219,7 +219,7 @@ def test_explicit_chinese_failure_returns_failure_not_success(tmp_path):
     path.write_text(json.dumps(english_report()))
     code = cli.main(["render", "--input-json", str(path), "--locale", "zh-CN", "--translation-provider", "none", "--translation-cache", str(tmp_path / "cache.json"), "--no-image"])
     assert code == 2
-    payload = json.loads(path.read_text())
+    payload = json.loads(path.read_text(encoding="utf-8"))
     assert payload["translation_health"]["zh-CN"]["failed"] > 0
     assert payload["items"][0]["localized"]["zh-CN"]["title"] == load_catalog("zh-CN").text("fallback.translation_failed")
 
@@ -255,9 +255,9 @@ def test_english_public_site_preserves_only_available_report_translations(tmp_pa
     assert (site / "en/reports/2026-W30/index.html").is_file()
     assert not (site / "zh-CN/reports/2026-W30/index.html").exists()
     assert (site / "zh-CN/reports/2026-W29/index.html").is_file()
-    assert 'data-report-id="2026-W30"' in (site / "index.html").read_text()
-    assert 'data-report-id="2026-W29"' in (site / "zh-CN/index.html").read_text()
-    assert 'hreflang="zh-CN"' not in (site / "en/reports/2026-W30/index.html").read_text()
+    assert 'data-report-id="2026-W30"' in (site / "index.html").read_text(encoding="utf-8")
+    assert 'data-report-id="2026-W29"' in (site / "zh-CN/index.html").read_text(encoding="utf-8")
+    assert 'hreflang="zh-CN"' not in (site / "en/reports/2026-W30/index.html").read_text(encoding="utf-8")
     validator = load_script("validate_pages")
     monkeypatch.syspath_prepend(str(public_site.ROOT / ".github/scripts"))
     monkeypatch.setattr("sys.argv", ["validate_pages", str(site)])

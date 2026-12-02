@@ -69,8 +69,8 @@ def test_reused_output_removes_only_stale_generated_locale_files(tmp_path):
     assert not (tmp_path / "social-zh-CN.md").exists()
     assert not (tmp_path / "v2ex.md").exists()
     assert not (tmp_path / "flyert.md").exists()
-    assert note.read_text() == "Keep this note"
-    assert "2026-W31" in (tmp_path / "announcement.md").read_text()
+    assert note.read_text(encoding="utf-8") == "Keep this note"
+    assert "2026-W31" in (tmp_path / "announcement.md").read_text(encoding="utf-8")
 
 
 def test_english_outreach_retains_public_data_boundaries():
